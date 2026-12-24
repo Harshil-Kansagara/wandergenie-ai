@@ -1,0 +1,113 @@
+from datetime import date, time
+from typing import Any
+
+import pytest
+from pydantic import ValidationError
+
+from app.models.place import Place
+from app.models.plan import DayPlan, Problem, Stop
+from app.models.trip import TripRequest
+
+PLACE = {
+    "id": "node/123",
+    "name": "Fort Aguada",
+    "kind": "fort",
+    "latitude": 15.49,
+    "longitude": 73.77,
+}
+STOP = {"place_id": "node/123", "start": "09:00", "end": "10:30", "reason": "Sea views"}
+PROBLEM = {"day": 2, "check": "budget", "message": "Over budget", "severity": "error"}
+
+
+def test_empty_trip_request_shows_what_is_missing() -> None:
+    trip = TripRequest()
+    assert trip.destination is None
+    assert trip.start_date is None
+    assert trip.days is None
+    assert trip.budget_inr is None
+    assert trip.diet is None
+    assert trip.travellers == 1
+    assert trip.interests == []
+    assert trip.pace == "normal"
+
+
+def test_full_trip_request() -> None:
+    trip = TripRequest(
+        destination="Goa",
+        start_date="2027-01-10",
+        days=3,
+        travellers=2,
+        budget_inr=30000,
+        diet="vegetarian",
+        interests=["beaches"],
+        pace="relaxed",
+    )
+    assert trip.destination == "Goa"
+    assert trip.start_date == date(2027, 1, 10)
+    assert (trip.days, trip.travellers, trip.budget_inr) == (3, 2, 30000)
+    assert (trip.diet, trip.interests, trip.pace) == ("vegetarian", ["beaches"], "relaxed")
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"days": 0},
+        {"travellers": 0},
+        {"budget_inr": 0},
+        {"diet": "pizza"},
+        {"pace": "frantic"},
+        {"start_date": "soon"},
+    ],
+)
+def test_trip_request_rejects(bad: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        TripRequest(**bad)
+
+
+def test_place_keeps_unknown_details_as_none() -> None:
+    place = Place(**PLACE)
+    assert (place.id, place.name, place.kind) == ("node/123", "Fort Aguada", "fort")
+    assert (place.latitude, place.longitude) == (15.49, 73.77)
+    assert place.opening_hours is None
+    assert place.indoor is None
+    assert place.diet_options is None
+
+
+def test_place_with_no_diet_options_differs_from_unknown() -> None:
+    assert Place(**PLACE, diet_options=[]).diet_options == set()
+    assert Place(**PLACE, diet_options=["vegan"]).diet_options == {"vegan"}
+
+
+@pytest.mark.parametrize(
+    "bad", [{"latitude": 91}, {"longitude": -181}, {"diet_options": ["pizza"]}, {"id": None}]
+)
+def test_place_rejects(bad: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        Place(**{**PLACE, **bad})
+
+
+def test_day_plan_holds_stops() -> None:
+    day = DayPlan(date="2027-01-10", stops=[STOP])
+    assert day.date == date(2027, 1, 10)
+    assert day.stops[0].place_id == "node/123"
+    assert (day.stops[0].start, day.stops[0].end) == (time(9, 0), time(10, 30))
+    assert day.stops[0].reason == "Sea views"
+
+
+@pytest.mark.parametrize("bad", [{"end": "09:00"}, {"end": "08:00"}, {"price": 500}])
+def test_stop_rejects(bad: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        Stop(**{**STOP, **bad})
+
+
+def test_problem_can_concern_one_day_or_the_whole_trip() -> None:
+    problem = Problem(**PROBLEM)
+    assert (problem.day, problem.check) == (2, "budget")
+    assert (problem.message, problem.severity) == ("Over budget", "error")
+    assert Problem(**{**PROBLEM, "day": None}).day is None
+
+
+@pytest.mark.parametrize("bad", [{"day": 0}, {"severity": "fatal"}])
+def test_problem_rejects(bad: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        Problem(**{**PROBLEM, **bad})

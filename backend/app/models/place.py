@@ -16,5 +16,5 @@ class Place(BaseModel):
     opening_hours: str | None = None
     indoor: bool | None = None
 
-    # None means not stated. An empty set means the place is known to have none.
-    diet_options: set[Diet] | None = None
+    # True means offered and False means not offered. A missing diet means not stated.
+    diet_options: dict[Diet, bool] = Field(default_factory=dict)

@@ -74,22 +74,32 @@ def test_trip_request_rejects(bad: dict[str, Any]) -> None:
         TripRequest(**bad)
 
 
-def test_place_keeps_unknown_details_as_none() -> None:
+def test_place_keeps_unknown_details_as_unknown() -> None:
     place = Place(**PLACE)
     assert (place.id, place.name, place.kind) == ("node/123", "Fort Aguada", "fort")
     assert (place.latitude, place.longitude) == (15.49, 73.77)
     assert place.opening_hours is None
     assert place.indoor is None
-    assert place.diet_options is None
+    assert place.diet_options == {}
 
 
-def test_place_with_no_diet_options_differs_from_unknown() -> None:
-    assert Place(**PLACE, diet_options=[]).diet_options == set()
-    assert Place(**PLACE, diet_options=["vegan"]).diet_options == {"vegan"}
+def test_place_diet_can_be_offered_not_offered_or_not_stated() -> None:
+    place = Place(**PLACE, diet_options={"vegan": True, "halal": False})
+    assert place.diet_options["vegan"] is True
+    assert place.diet_options["halal"] is False
+    assert "kosher" not in place.diet_options
 
 
 @pytest.mark.parametrize(
-    "bad", [{"latitude": 91}, {"longitude": -181}, {"diet_options": ["pizza"]}, {"id": None}]
+    "bad",
+    [
+        {"latitude": 91},
+        {"longitude": -181},
+        {"id": None},
+        {"diet_options": {"pizza": True}},
+        {"diet_options": {"vegan": None}},
+        {"diet_options": None},
+    ],
 )
 def test_place_rejects(bad: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):

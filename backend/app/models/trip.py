@@ -14,9 +14,10 @@ class TripRequest(BaseModel):
 
     destination: str | None = None
     start_date: date | None = None
-    days: int | None = Field(default=None, ge=1)
-    travellers: int = Field(default=1, ge=1)
+    days: int | None = Field(default=None, ge=1, le=14)
+    travellers: int | None = Field(default=None, ge=1)
     budget_inr: int | None = Field(default=None, gt=0)
-    diet: Diet | None = None
+    # None means not stated. An empty set means the group has no restrictions.
+    diet: set[Diet] | None = None
     interests: list[str] = Field(default_factory=list)
     pace: Pace = Pace.NORMAL

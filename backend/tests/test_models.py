@@ -26,7 +26,7 @@ def test_empty_trip_request_shows_what_is_missing() -> None:
     assert trip.days is None
     assert trip.budget_inr is None
     assert trip.diet is None
-    assert trip.travellers == 1
+    assert trip.travellers is None
     assert trip.interests == []
     assert trip.pace == "normal"
 
@@ -38,23 +38,33 @@ def test_full_trip_request() -> None:
         days=3,
         travellers=2,
         budget_inr=30000,
-        diet="vegetarian",
+        diet=["vegetarian", "gluten_free"],
         interests=["beaches"],
         pace="relaxed",
     )
     assert trip.destination == "Goa"
     assert trip.start_date == date(2027, 1, 10)
     assert (trip.days, trip.travellers, trip.budget_inr) == (3, 2, 30000)
-    assert (trip.diet, trip.interests, trip.pace) == ("vegetarian", ["beaches"], "relaxed")
+    assert trip.diet == {"vegetarian", "gluten_free"}
+    assert (trip.interests, trip.pace) == (["beaches"], "relaxed")
+
+
+def test_no_diet_restrictions_differs_from_not_stated() -> None:
+    assert TripRequest(diet=[]).diet == set()
+
+
+def test_longest_trip_is_14_days() -> None:
+    assert TripRequest(days=14).days == 14
 
 
 @pytest.mark.parametrize(
     "bad",
     [
         {"days": 0},
+        {"days": 15},
         {"travellers": 0},
         {"budget_inr": 0},
-        {"diet": "pizza"},
+        {"diet": ["pizza"]},
         {"pace": "frantic"},
         {"start_date": "soon"},
     ],

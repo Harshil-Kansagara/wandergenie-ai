@@ -1,21 +1,29 @@
 from datetime import date, time
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 
+def drop_timezone(value: time) -> time:
+    return value.replace(tzinfo=None)
+
+
+# Models may add a timezone, because the JSON schema says "format: time". Trip times are always
+# local to the destination, so the clock time is kept and the timezone dropped.
+LocalTime = Annotated[time, AfterValidator(drop_timezone)]
+
+
+# The docstring is sent to the model as part of the JSON schema, so it is written as an instruction.
+# There is no name or price here, because the model could invent them. Unknown fields are rejected,
+# so an invented price is an error and not silently dropped.
 class Stop(BaseModel):
-    """One visit, as chosen by the model.
-
-    It has no name or price, because the model could invent them. Unknown fields are rejected,
-    so an invented price is an error and not silently dropped.
-    """
+    """One visit. Use only a place_id from the list you were given."""
 
     model_config = ConfigDict(extra="forbid")
 
     place_id: str
-    start: time
-    end: time
+    start: LocalTime
+    end: LocalTime
     reason: str
 
     @model_validator(mode="after")

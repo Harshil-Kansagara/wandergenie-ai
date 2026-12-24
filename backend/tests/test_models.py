@@ -94,6 +94,16 @@ def test_day_plan_holds_stops() -> None:
     assert day.stops[0].reason == "Sea views"
 
 
+def test_stop_times_are_always_local() -> None:
+    stop = Stop(**{**STOP, "start": "09:00:00Z", "end": "10:30"})
+    assert (stop.start, stop.end) == (time(9, 0), time(10, 30))
+
+
+def test_stop_drops_timezone_from_both_times() -> None:
+    stop = Stop(**{**STOP, "start": "09:00:00Z", "end": "10:30:00+05:30"})
+    assert (stop.start, stop.end) == (time(9, 0), time(10, 30))
+
+
 @pytest.mark.parametrize("bad", [{"end": "09:00"}, {"end": "08:00"}, {"price": 500}])
 def test_stop_rejects(bad: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):

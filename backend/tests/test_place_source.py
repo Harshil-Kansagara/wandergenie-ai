@@ -285,6 +285,31 @@ def test_unexpected_places_answer_is_an_error_and_is_not_saved(answer: Any, tmp_
     assert ids(find(server, tmp_path)) == {1}
 
 
+@pytest.mark.parametrize(
+    "broken",
+    [
+        pytest.param(changed(BEACH, "properties.datasource"), id="no datasource"),
+        pytest.param(changed(BEACH, "properties.datasource.raw"), id="no tags"),
+        pytest.param(changed(BEACH, "properties.datasource.raw", {}), id="empty tags"),
+        pytest.param(changed(BEACH, "properties.lat", "north"), id="wrong latitude"),
+    ],
+)
+def test_unreadable_place_is_skipped_and_logged(
+    broken: dict[str, Any], tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    server = place_server(beach=[*beaches(1), broken, *beaches(2)])
+    assert ids(find(server, tmp_path)) == {1, 2}
+    [warning] = [record for record in caplog.records if record.levelno == logging.WARNING]
+    assert warning.getMessage() == "Skipped 1 of 3 places that could not be read"
+
+
+def test_places_without_a_name_are_not_an_error(tmp_path: Path) -> None:
+    nameless = beaches(1)[0]
+    for tag in ("name", "name:en"):
+        tags_of(nameless).pop(tag, None)
+    assert find(place_server(beach=[nameless]), tmp_path) == []
+
+
 @contextmanager
 def debug_logging(settings: Settings) -> Iterator[None]:
     """Set up logging as the app does, with every message shown. Undo it afterwards."""

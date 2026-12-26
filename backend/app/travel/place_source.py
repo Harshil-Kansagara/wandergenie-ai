@@ -327,13 +327,23 @@ class GeoapifyPlaceSource(PlaceSource):
         return box is not None and self._diagonal_km(box) >= MIN_AMENITY_KM
 
     def _to_places(self, results: list[dict[str, Any]]) -> list[Place]:
-        """Turn Places results into places. One without a name is skipped, which is normal."""
-        try:
-            if not all(result["properties"]["datasource"]["raw"] for result in results):
-                raise TravelDataError(UNREADABLE)
-            places = [self._mapper.to_place(result) for result in results]
-        except (AttributeError, KeyError, TypeError, ValueError):
-            raise TravelDataError(UNREADABLE) from None
+        """Turn Places results into places. Skip any that cannot be read or have no name.
+
+        Raises TravelDataError if there are results, but none of them can be read.
+        """
+        places: list[Place | None] = []
+        for result in results:
+            try:
+                if result["properties"]["datasource"]["raw"]:
+                    places.append(self._mapper.to_place(result))
+            except (AttributeError, KeyError, TypeError, ValueError):
+                continue
+
+        skipped = len(results) - len(places)
+        if results and not places:
+            raise TravelDataError(UNREADABLE)
+        if skipped:
+            logger.warning("Skipped %d of %d places that could not be read", skipped, len(results))
         return [place for place in places if place is not None]
 
     def _diagonal_km(self, box: BoundingBox) -> float:

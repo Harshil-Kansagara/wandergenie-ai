@@ -55,3 +55,14 @@ def make_context(
         places={place.id: place for place in places},
         weather=weather or {},
     )
+
+
+def make_weather(*rain: float | None) -> dict[date, DailyWeather | None]:
+    """Give the rain in mm for each day, from START. None means there is no forecast."""
+    dates = [START + timedelta(days=number) for number in range(len(rain))]
+    return {
+        day: None
+        if rain_mm is None
+        else DailyWeather(date=day, min_celsius=22, max_celsius=30, rain_mm=rain_mm)
+        for day, rain_mm in zip(dates, rain, strict=True)
+    }

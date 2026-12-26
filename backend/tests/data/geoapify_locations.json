@@ -32,5 +32,110 @@
       "lon2": 75.9789817,
       "lat2": 27.0754576
     }
+  },
+  "jaipurr": {
+    "name": "Jaipurr",
+    "country": "India",
+    "state": "Odisha",
+    "iso3166_2": "IN-OD",
+    "lon": 84.417022,
+    "lat": 20.632164,
+    "result_type": "city",
+    "formatted": "Jaipurr, Boudh, India",
+    "place_id": "519aed0a7db01a55405963b5f97fd5a13440c002089203074a616970757272e2031f77686f736f6e66697273743a6c6f63616c6974793a31383330373038393031",
+    "bbox": {
+      "lon1": 84.417022,
+      "lat1": 20.632164,
+      "lon2": 84.417022,
+      "lat2": 20.632164
+    }
+  },
+  "havelock_island": {
+    "name": "Havelock island",
+    "country": "India",
+    "state": "Andaman and Nicobar Islands",
+    "iso3166_2": "IN-AN",
+    "lon": 92.9956211,
+    "lat": 11.9651954,
+    "result_type": "amenity",
+    "category": "populated_place",
+    "formatted": "Havelock island, Govind Nagar - 744211, AN, India",
+    "place_id": "5148ed8f41b83f574059d17f6a172eee2740f00101f901be6b1d0000000000c0020192030f486176656c6f636b2069736c616e64",
+    "bbox": {
+      "lon1": 92.9251032,
+      "lat1": 11.8817611,
+      "lon2": 93.0537996,
+      "lat2": 12.0492453
+    }
+  },
+  "jim_corbett": {
+    "name": "Jim Corbett National Park",
+    "country": "India",
+    "state": "Uttarakhand",
+    "iso3166_2": "IN-UK",
+    "lon": 78.842495,
+    "lat": 29.5574752,
+    "result_type": "amenity",
+    "category": "leisure.park.nature_reserve;natural.protected_area",
+    "formatted": "Jim Corbett National Park, Kotdwara, India",
+    "place_id": "51c9022670ebb5534059c054d8b1b68e3d40f00101f90143d4000100000000c002019203194a696d20436f7262657474204e6174696f6e616c205061726b",
+    "bbox": {
+      "lon1": 78.6708436,
+      "lat1": 29.428983,
+      "lon2": 79.0878781,
+      "lat2": 29.6882811
+    }
+  },
+  "taj_mahal": {
+    "name": "Taj Mahal",
+    "country": "India",
+    "state": "Uttar Pradesh",
+    "iso3166_2": "IN-UP",
+    "lon": 78.0421013,
+    "lat": 27.1750075,
+    "result_type": "amenity",
+    "category": "building",
+    "formatted": "Taj Mahal, Taj East Gate Road, Taj Ganj, Agra - 282004, UP, India",
+    "place_id": "519fa7a6c9b182534059020ea14acd2c3b40f00102f901c1f95d1600000000c0020192030954616a204d6168616c",
+    "bbox": {
+      "lon1": 78.0415593,
+      "lat1": 27.1745358,
+      "lon2": 78.0426212,
+      "lat2": 27.1754823
+    }
+  },
+  "pariss": {
+    "name": "Pariss Lane",
+    "country": "United States",
+    "state": "Colorado",
+    "iso3166_2": "US-CO",
+    "lon": -107.9914367,
+    "lat": 37.2790537,
+    "result_type": "street",
+    "formatted": "Pariss Lane, La Plata County, CO 81301, United States of America",
+    "place_id": "5177a3eab273ff5ac059f5a91908b8a34240f00102f9012c81ac1500000000c0020492030b506172697373204c616e65",
+    "bbox": {
+      "lon1": -107.9930469,
+      "lat1": 37.2770013,
+      "lon2": -107.9911662,
+      "lat2": 37.2818167
+    }
+  },
+  "postcode": {
+    "country": "India",
+    "state": "Goa",
+    "iso3166_2": "IN-GA",
+    "lon": 73.822093229,
+    "lat": 15.496293716,
+    "result_type": "postcode",
+    "category": "administrative",
+    "formatted": "403001, GA, India",
+    "place_id": "515b34eb2c9d7452405952dcbe351afe2e40f00101f90118f9990000000000c002079203103430333030312b696e2b706172656e74",
+    "bbox": {
+      "lon1": 73.7874305,
+      "lat1": 15.4122969,
+      "lon2": 73.9617204,
+      "lat2": 15.568774
+    }
   }
 }

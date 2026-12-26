@@ -31,6 +31,12 @@ RESTAURANT_CATEGORIES = ("catering.restaurant", "catering.cafe")
 
 MAX_RESULTS = 500  # the most Geoapify returns for one search
 MAX_AREA_KM = 200
+# Never a destination. Any other type is allowed, so a type we did not expect still works.
+BLOCKED_TYPES = ("street", "building", "postcode")
+# Geoapify calls both hotels and islands an "amenity". Most islands have the category
+# "populated_place", but Phi Phi does not, so a large area is allowed too. Size alone is not
+# enough, because a small island is hardly larger than an airport.
+MIN_AMENITY_KM = 10
 SECONDS_BETWEEN_REQUESTS = 0.25  # the free plan allows 5 requests a second
 CACHE_TIME = timedelta(days=30)
 
@@ -48,7 +54,8 @@ class PlaceSource(ABC):
     async def find_location(self, destination: str) -> Location:
         """Find a destination such as "Goa".
 
-        Raises TravelDataError if it is not found, is too large, or cannot be fetched.
+        Raises TravelDataError if it is not found, is not a city, region or state, is too large,
+        or cannot be fetched.
         """
 
     @abstractmethod
@@ -275,18 +282,25 @@ class GeoapifyPlaceSource(PlaceSource):
         return items
 
     def _to_location(self, result: dict[str, Any]) -> Location:
-        """Turn one Geocoding result into a Location. Small places can have no box."""
-        box = result.get("bbox")
-        if not box:
-            raise TravelDataError("This destination has no known area. Try a city or a state.")
+        """Turn one Geocoding result into a Location, if it is a place to travel to."""
         try:
+            name = result.get("name") or result["formatted"]
+            full_name = result.get("formatted") or self._full_name(name, result.get("country"))
+            box = self._to_box(result.get("bbox"))
+            if not self._is_destination(result, box):
+                raise TravelDataError(
+                    f'The search found "{full_name}". Enter a city, region or state instead.'
+                )
+            if box is None:
+                raise TravelDataError(
+                    "This destination has no known area. Try another city, region or state."
+                )
             return Location(
-                name=result.get("name") or result["formatted"],
+                name=name,
+                full_name=full_name,
                 latitude=result["lat"],
                 longitude=result["lon"],
-                box=BoundingBox(
-                    west=box["lon1"], south=box["lat1"], east=box["lon2"], north=box["lat2"]
-                ),
+                box=box,
                 place_id=result["place_id"],
                 is_state=result["result_type"] == "state",
                 region_code=result.get("iso3166_2"),
@@ -294,6 +308,23 @@ class GeoapifyPlaceSource(PlaceSource):
             )
         except (KeyError, TypeError, ValueError):
             raise TravelDataError(UNREADABLE) from None
+
+    def _full_name(self, name: str, country: str | None) -> str:
+        return name if not country or country == name else f"{name}, {country}"
+
+    def _to_box(self, box: dict[str, float] | None) -> BoundingBox | None:
+        """Small places can have no box."""
+        if not box:
+            return None
+        return BoundingBox(west=box["lon1"], south=box["lat1"], east=box["lon2"], north=box["lat2"])
+
+    def _is_destination(self, result: dict[str, Any], box: BoundingBox | None) -> bool:
+        """Return False for a street, a building, a postcode or a single place such as a hotel."""
+        if result["result_type"] != "amenity":
+            return result["result_type"] not in BLOCKED_TYPES
+        if "populated_place" in (result.get("category") or ""):
+            return True
+        return box is not None and self._diagonal_km(box) >= MIN_AMENITY_KM
 
     def _to_places(self, results: list[dict[str, Any]]) -> list[Place]:
         """Turn Places results into places. One without a name is skipped, which is normal."""

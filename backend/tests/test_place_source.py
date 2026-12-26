@@ -39,6 +39,7 @@ KEY = "not-a-real-key"
 
 SMALL_CITY = Location(
     name="Small City",
+    full_name="Small City, India",
     latitude=15.5,
     longitude=73.8,
     box=BoundingBox(west=73.7, south=15.4, east=73.9, north=15.6),
@@ -48,6 +49,7 @@ SMALL_CITY = Location(
 )
 STATE = Location(
     name="State",
+    full_name="State, India",
     latitude=16,
     longitude=74,
     box=BoundingBox(west=73, south=15, east=75, north=17),
@@ -111,10 +113,10 @@ class FakeServer:
         return [params[name] for params in searches if params["categories"] == category]
 
 
-def location_server(**changes: Any) -> FakeServer:
-    """Always find Goa. A change of None removes that field."""
-    goa = {k: v for k, v in (LOCATIONS["goa"] | changes).items() if v is not None}
-    return FakeServer(lambda _: reply(results=[goa]))
+def location_server(found: str = "goa", **changes: Any) -> FakeServer:
+    """Always find the same location. A change of None removes that field."""
+    result = {k: v for k, v in (LOCATIONS[found] | changes).items() if v is not None}
+    return FakeServer(lambda _: reply(results=[result]))
 
 
 def place_server(**by_category: list[dict[str, Any]]) -> FakeServer:
@@ -349,6 +351,7 @@ def test_location_of_a_state(tmp_path: Path) -> None:
     server = location_server()
     assert locate(server, tmp_path) == Location(
         name="Goa",
+        full_name="Goa, India",
         latitude=15.3004543,
         longitude=74.0855134,
         box=BoundingBox(west=73.6756012, south=14.7529315, east=74.3361139, north=15.8007631),
@@ -369,9 +372,61 @@ def test_location_without_a_country_is_still_found(tmp_path: Path) -> None:
     assert locate(location_server(country=None), tmp_path).country is None
 
 
+def test_full_name_shows_which_place_was_found(tmp_path: Path) -> None:
+    # A real place, but probably not the one a user who types this is looking for.
+    jaipurr = locate(location_server("jaipurr"), tmp_path, "Jaipurr")
+    assert jaipurr.full_name == "Jaipurr, Boudh, India"
+
+
+@pytest.mark.parametrize(
+    ("name", "country", "expected"),
+    [
+        ("Goa", "India", "Goa, India"),
+        ("Singapore", "Singapore", "Singapore"),
+        ("Goa", None, "Goa"),
+    ],
+)
+def test_missing_full_name_is_built_from_the_name_and_country(
+    name: str, country: str | None, expected: str, tmp_path: Path
+) -> None:
+    server = location_server(name=name, country=country, formatted=None)
+    assert locate(server, tmp_path).full_name == expected
+
+
+@pytest.mark.parametrize(
+    ("found", "changes"),
+    [
+        pytest.param("havelock_island", {}, id="amenity allowed by its category"),
+        pytest.param("jim_corbett", {}, id="amenity allowed by its size"),
+        pytest.param("goa", {"result_type": "island"}, id="unknown type"),
+    ],
+)
+def test_real_destinations_are_allowed(found: str, changes: dict[str, Any], tmp_path: Path) -> None:
+    location = locate(location_server(found, **changes), tmp_path)
+    assert location.place_id == LOCATIONS[found]["place_id"]
+
+
+@pytest.mark.parametrize(
+    ("found", "changes"),
+    [
+        pytest.param("taj_mahal", {}, id="small amenity"),
+        pytest.param("taj_mahal", {"category": None, "bbox": None}, id="amenity of unknown size"),
+        pytest.param("taj_mahal", {"result_type": "building"}, id="building"),
+        pytest.param("pariss", {}, id="street"),
+        pytest.param("postcode", {}, id="postcode"),
+    ],
+)
+def test_streets_buildings_and_postcodes_are_rejected_and_not_saved(
+    found: str, changes: dict[str, Any], tmp_path: Path
+) -> None:
+    with pytest.raises(TravelDataError, match="city, region or state") as caught:
+        locate(location_server(found, **changes), tmp_path)
+    assert LOCATIONS[found]["formatted"] in str(caught.value)
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_location_of_a_city_is_not_a_state(tmp_path: Path) -> None:
-    server = FakeServer(lambda _: reply(results=[LOCATIONS["jaipur"]]))
-    jaipur = locate(server, tmp_path, "Jaipur")
+    jaipur = locate(location_server("jaipur"), tmp_path, "Jaipur")
     assert jaipur.name == "Jaipur"
     assert not jaipur.is_state
 

@@ -14,6 +14,8 @@ class Location(BaseModel):
     """A trip destination, and the area to search for places."""
 
     name: str
+    # Such as "Jaipurr, Boudh, India", so that the user can see which place was found.
+    full_name: str
     latitude: float = Field(ge=-90, le=90)
     longitude: float = Field(ge=-180, le=180)
     box: BoundingBox

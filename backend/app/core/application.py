@@ -1,12 +1,19 @@
 import logging
 from contextlib import asynccontextmanager
 
+import httpx
 from fastapi import FastAPI
 
 from app.api.health import HealthController
 from app.core.cache import Cache, CacheFactory
 from app.core.config import Settings
 from app.core.logging import LoggingConfigurator
+from app.travel.place_mapper import PlaceMapper
+from app.travel.place_ranker import PlaceRanker
+from app.travel.place_source import GeoapifyPlaceSource, PlaceSource
+from app.travel.weather_source import OpenMeteoWeatherSource, WeatherSource
+
+HTTP_TIMEOUT_SECONDS = 20  # a search with 500 places can be slow
 
 logger = logging.getLogger("wandergenie")
 
@@ -17,6 +24,20 @@ class WanderGenieApplication:
         self._settings = settings
         LoggingConfigurator(settings).configure()
         self._cache = cache or CacheFactory(settings).create()
+
+        # One client for all outside services, so that connections are reused.
+        self._http_client = httpx.AsyncClient(
+            timeout=HTTP_TIMEOUT_SECONDS, headers={"User-Agent": "WanderGenie-AI"}
+        )
+        self.place_source: PlaceSource = GeoapifyPlaceSource(
+            self._http_client,
+            self._cache,
+            PlaceMapper(),
+            PlaceRanker(),
+            settings.geoapify_api_key,
+        )
+        self.weather_source: WeatherSource = OpenMeteoWeatherSource(self._http_client, self._cache)
+
         self._controllers = [HealthController(settings)]
 
     @asynccontextmanager
@@ -26,8 +47,11 @@ class WanderGenieApplication:
             "Wandergenie starting",
             extra={"fields": {"env": s.app_env}},
         )
-        yield
-        await self._cache.close()
+        try:
+            yield
+        finally:
+            await self._http_client.aclose()
+            await self._cache.close()
         logger.info("Wandergenie stopped")
 
     def build(self) -> FastAPI:

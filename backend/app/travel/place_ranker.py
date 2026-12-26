@@ -1,0 +1,69 @@
+from itertools import zip_longest
+
+from app.enums.diet import Diet
+from app.models.location import BoundingBox
+from app.models.place import Place
+
+MAX_SIGHTS = 40
+MAX_RESTAURANTS = 20
+GRID_SIZE = 3
+
+
+class PlaceRanker:
+    """Chooses which places the model sees. No network calls."""
+
+    def pick_sights(self, places: list[Place], box: BoundingBox) -> list[Place]:
+        """Return up to MAX_SIGHTS places, with well-known ones (in Wikidata) first."""
+        known = [place for place in places if place.wikidata_id]
+        others = [place for place in places if not place.wikidata_id]
+        return self._spread_groups([known, others], box, MAX_SIGHTS)
+
+    def pick_restaurants(
+        self, places: list[Place], box: BoundingBox, diet: set[Diet] | None = None
+    ) -> list[Place]:
+        """Return up to MAX_RESTAURANTS places, with the best match for the diet first.
+
+        A place that states "no" to any of the diets is never included.
+        """
+        if not diet:
+            ranked = sorted(places, key=lambda p: not (p.diet_options or p.opening_hours))
+            return self._spread(ranked, box, MAX_RESTAURANTS)
+
+        groups: dict[int, list[Place]] = {}
+        for place in sorted(places, key=lambda p: not p.opening_hours):
+            answers = [place.diet_options.get(d) for d in diet]
+            if False not in answers:
+                groups.setdefault(answers.count(True), []).append(place)
+
+        best_first = [groups[yes_count] for yes_count in sorted(groups, reverse=True)]
+        return self._spread_groups(best_first, box, MAX_RESTAURANTS)
+
+    def _spread_groups(
+        self, groups: list[list[Place]], box: BoundingBox, limit: int
+    ) -> list[Place]:
+        """Spread each group on its own, so a place never replaces one from a better group."""
+        result: list[Place] = []
+        for group in groups:
+            result.extend(self._spread(group, box, limit - len(result)))
+        return result
+
+    def _spread(self, ranked: list[Place], box: BoundingBox, limit: int) -> list[Place]:
+        """Return up to limit places, so that one busy area does not fill the list.
+
+        Takes the best place from each cell of a grid, then the second best from each, and so on.
+        """
+        cells: list[list[Place]] = [[] for _ in range(GRID_SIZE * GRID_SIZE)]
+        for place in ranked:
+            column = self._cell(place.longitude, box.west, box.east)
+            row = self._cell(place.latitude, box.south, box.north)
+            cells[row * GRID_SIZE + column].append(place)
+
+        rounds = zip_longest(*cells)
+        return [place for one_round in rounds for place in one_round if place][:limit]
+
+    def _cell(self, value: float, start: float, end: float) -> int:
+        """Return the grid column or row. A value outside the box goes in the nearest one."""
+        if start == end:
+            return 0
+        cell = int((value - start) / (end - start) * GRID_SIZE)
+        return max(0, min(GRID_SIZE - 1, cell))

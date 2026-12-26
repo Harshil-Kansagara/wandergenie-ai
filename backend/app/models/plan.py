@@ -48,3 +48,5 @@ class Problem(BaseModel):
     check: str
     message: str
     severity: Literal["error", "warning"]
+    # The places it is about. Empty when it is about the whole trip.
+    place_ids: list[str] = Field(default_factory=list)

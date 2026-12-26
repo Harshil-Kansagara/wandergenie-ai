@@ -42,12 +42,13 @@ def make_context(
     *days: list[Stop],
     places: list[Place],
     weather: dict[date, DailyWeather | None] | None = None,
+    location: Location = GOA,
     **request: Any,
 ) -> PlanContext:
     """Each list of stops is one day, from START. The other arguments change the request."""
     return PlanContext(
         request=TripRequest(destination="Goa", start_date=START, days=len(days), **request),
-        location=GOA,
+        location=location,
         days=[
             DayPlan(date=START + timedelta(days=number), stops=stops)
             for number, stops in enumerate(days)

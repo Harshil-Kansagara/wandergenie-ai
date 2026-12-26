@@ -4,7 +4,7 @@ from app.enums.diet import Diet
 from app.models.location import BoundingBox
 from app.models.place import Place
 
-MAX_SIGHTS = 40
+MAX_SIGHTS = 60
 MAX_RESTAURANTS = 20
 GRID_SIZE = 3
 

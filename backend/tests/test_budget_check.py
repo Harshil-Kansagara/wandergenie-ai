@@ -60,9 +60,10 @@ def test_cost_over_the_budget(budget: int, severity: str) -> None:
     assert "not flights or hotels" in problem.message
 
 
-def test_only_one_warning_when_food_alone_is_far_over_the_budget() -> None:
+@pytest.mark.parametrize("budget", [100, 199])
+def test_only_one_warning_when_food_alone_is_over_the_budget(budget: int) -> None:
     # The agent cannot make food cheaper, so this is not an error.
-    [problem] = check([make_stop("museum")], budget=166)
+    [problem] = check([make_stop("museum")], budget=budget)
     assert problem.severity == "warning"
     assert problem.check == "budget"
     assert problem.day is None

@@ -19,7 +19,7 @@ class OpeningHoursReader:
     def status(self, place: Place, day: date, start: time, end: time) -> HoursStatus:
         """Say if the place is open for the whole visit. A certainly closed part means "closed"."""
         text = place.opening_hours
-        if not text or self._is_misread(text):
+        if not text or not text.strip() or self._is_misread(text):
             return "unknown"
         try:
             # The coordinates give the real sunrise and sunset.

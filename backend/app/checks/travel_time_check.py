@@ -22,15 +22,15 @@ class TravelTimeCheck(PlanCheck):
         for day_number, day in enumerate(context.days, start=1):
             stops = [stop for stop in day.stops if stop.place_id in context.places]
             stops.sort(key=lambda stop: stop.start)
-            total_minutes = 0.0
 
-            for current, following in pairwise(stops):
-                start_place = context.places[current.place_id]
+            for index, following in enumerate(stops[1:], start=1):
+                # Not always the stop just before it, because a long visit can still be going on.
+                previous = max(stops[:index], key=lambda stop: stop.end)
+                start_place = context.places[previous.place_id]
                 end_place = context.places[following.place_id]
                 needed = travel_minutes(road_km(start_place, end_place))
-                total_minutes += needed
 
-                gap = self._minutes(following.start) - self._minutes(current.end)
+                gap = self._minutes(following.start) - self._minutes(previous.end)
                 if gap >= needed:
                     continue
                 if gap < 0:
@@ -54,6 +54,8 @@ class TravelTimeCheck(PlanCheck):
                     )
                 )
 
+            places = [context.places[stop.place_id] for stop in stops]
+            total_minutes = sum(travel_minutes(road_km(a, b)) for a, b in pairwise(places))
             if total_minutes > MAX_TRAVEL_HOURS * 60:
                 hours, minutes = divmod(math.ceil(total_minutes), 60)
                 problems.append(

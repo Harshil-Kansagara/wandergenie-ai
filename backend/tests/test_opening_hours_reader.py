@@ -62,7 +62,7 @@ def test_sunset_is_the_real_one_at_the_place() -> None:
     assert read("sunrise-sunset", "18:00", "18:45") == "closed"
 
 
-@pytest.mark.parametrize("hours", [None, "", "10am-5pm", "daily", "unknown"])
+@pytest.mark.parametrize("hours", [None, "", "   ", "10am-5pm", "daily", "unknown"])
 def test_missing_or_unreadable_hours_are_unknown(hours: str | None) -> None:
     assert read(hours, "10:00", "11:00") == "unknown"
 

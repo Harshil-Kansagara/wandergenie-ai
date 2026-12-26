@@ -42,7 +42,7 @@ class BudgetCheck(PlanCheck):
 
         # The agent cannot make food cheaper, so this is not an error.
         food = prices.food_per_person_day * travellers * len(context.days)
-        if food > budget * ERROR_FACTOR:
+        if food > budget:
             return self._problem(
                 "warning",
                 f"The budget is too small. Food alone costs about ₹{food:,} (estimated, using "

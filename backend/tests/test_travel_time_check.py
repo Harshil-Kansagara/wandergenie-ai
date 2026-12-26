@@ -5,6 +5,7 @@ from app.models.plan import Problem, Stop
 from tests.plan_data import make_context, make_place, make_stop
 
 FORT = make_place("fort", name="Aguada Fort", latitude=15.0)
+MUSEUM = make_place("museum", name="Goa State Museum", latitude=15.1)
 # About 13 km by road from the fort, which takes about 28 minutes.
 BEACH = make_place("beach", name="Baga Beach", latitude=15.1)
 # About 80 km by road from the fort, which takes about 1 hour 48 minutes.
@@ -14,7 +15,7 @@ FALLS = make_place("falls", name="Dudhsagar Falls", latitude=16.2)
 
 
 def check(*days: list[Stop]) -> list[Problem]:
-    context = make_context(*days, places=[FORT, BEACH, TEMPLE, FALLS])
+    context = make_context(*days, places=[FORT, MUSEUM, BEACH, TEMPLE, FALLS])
     return TravelTimeCheck().find_problems(context)
 
 
@@ -72,6 +73,20 @@ def test_every_pair_is_checked() -> None:
         ]
     )
     assert [problem.place_ids for problem in problems] == [["fort", "beach"], ["beach", "fort"]]
+
+
+def test_every_stop_during_a_long_visit_is_an_error() -> None:
+    # The museum does not overlap the beach just before it, but the fort visit is still going on.
+    problems = check(
+        [
+            make_stop("fort", "09:00", "17:00"),
+            make_stop("beach", "10:00", "11:00"),
+            make_stop("museum", "12:00", "13:00"),
+        ]
+    )
+    assert [problem.severity for problem in problems] == ["error", "error"]
+    assert [problem.place_ids for problem in problems] == [["fort", "beach"], ["fort", "museum"]]
+    assert all("overlap" in problem.message for problem in problems)
 
 
 def test_more_than_three_hours_of_travel_is_a_warning() -> None:

@@ -1,0 +1,36 @@
+{
+  "goa": {
+    "name": "Goa",
+    "country": "India",
+    "state": "Goa",
+    "iso3166_2": "IN-GA",
+    "lon": 74.0855134,
+    "lat": 15.3004543,
+    "result_type": "state",
+    "formatted": "Goa, India",
+    "place_id": "51aa17320d798552405999e26025d5992e40f00101f90125afab0000000000c0020a920303476f61",
+    "bbox": {
+      "lon1": 73.6756012,
+      "lat1": 14.7529315,
+      "lon2": 74.3361139,
+      "lat2": 15.8007631
+    }
+  },
+  "jaipur": {
+    "name": "Jaipur",
+    "country": "India",
+    "state": "Rajasthan",
+    "iso3166_2": "IN-RJ",
+    "lon": 75.8189817,
+    "lat": 26.9154576,
+    "result_type": "city",
+    "formatted": "Jaipur, RJ, India",
+    "place_id": "51706138326af4524059e9dfe46d5bea3a40f00103f9014ab9d11200000000c002089203064a6169707572",
+    "bbox": {
+      "lon1": 75.6589817,
+      "lat1": 26.7554576,
+      "lon2": 75.9789817,
+      "lat2": 27.0754576
+    }
+  }
+}

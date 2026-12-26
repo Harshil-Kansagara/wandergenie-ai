@@ -24,3 +24,5 @@ class Location(BaseModel):
     is_state: bool
     # Such as "IN-GA" for Goa. Used to drop places from neighbouring states.
     region_code: str | None = None
+    # None when Geoapify does not give one.
+    country: str | None = None

@@ -13,6 +13,7 @@ from app.core.application import HTTP_TIMEOUT_SECONDS
 from app.core.cache import CacheFactory
 from app.core.config import get_settings
 from app.enums.diet import Diet
+from app.models.location import Location
 from app.models.place import Place
 from app.travel.errors import TravelDataError
 from app.travel.place_mapper import PlaceMapper
@@ -20,6 +21,12 @@ from app.travel.place_ranker import PlaceRanker
 from app.travel.place_source import GeoapifyPlaceSource
 
 CREDITS = "Powered by Geoapify. © OpenStreetMap contributors."
+
+
+def full_name(location: Location) -> str:
+    if not location.country or location.country == location.name:
+        return location.name
+    return f"{location.name}, {location.country}"
 
 
 def describe(place: Place) -> str:
@@ -53,7 +60,7 @@ async def list_places(destination: str, diet: set[Diet]) -> None:
 
     for place in places:
         print(describe(place))
-    print(f"\n{location.name}: {len(places)} places, {requests} requests\n{CREDITS}")
+    print(f"\n{full_name(location)}: {len(places)} places, {requests} requests\n{CREDITS}")
 
 
 def main() -> None:

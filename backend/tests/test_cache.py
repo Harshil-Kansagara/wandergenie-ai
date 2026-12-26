@@ -64,8 +64,8 @@ def test_expired_text_is_not_returned(name: str, tmp_path: Path) -> None:
 
 def test_disk_cache_survives_a_restart(tmp_path: Path) -> None:
     folder = tmp_path / "new" / "folder"
-    asyncio.run(DiskCache(folder).set("wandergenie:v1:test:a", "saved", HOUR))
-    assert asyncio.run(DiskCache(folder).get("wandergenie:v1:test:a")) == "saved"
+    asyncio.run(DiskCache(folder).set("wandergenie:v2:test:a", "saved", HOUR))
+    assert asyncio.run(DiskCache(folder).get("wandergenie:v2:test:a")) == "saved"
     assert len(list(folder.iterdir())) == 1  # no temporary file is left
 
 
@@ -131,7 +131,7 @@ def test_disk_problem_is_only_a_warning(tmp_path: Path, caplog: pytest.LogCaptur
 
 def test_cache_key_is_stable_and_different_for_different_parts() -> None:
     key = cache_key("places", "ab", "c")
-    assert key.startswith("wandergenie:v1:places:")
+    assert key.startswith("wandergenie:v2:places:")
     assert key == cache_key("places", "ab", "c")
     others = {
         cache_key("places", "a", "bc"),

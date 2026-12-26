@@ -68,6 +68,7 @@ def copies(
     result = []
     for osm_id in range(first_id, first_id + count):
         copy = deepcopy(original)
+        copy["properties"]["place_id"] = f"place-{osm_id}"
         tags_of(copy).update(osm_id=osm_id, **tags)
         result.append(copy)
     return result
@@ -216,6 +217,72 @@ def test_every_failure_is_a_travel_data_error_without_the_key(
     assert KEY not in "".join(traceback.format_exception(caught.value))
 
 
+def changed(original: dict[str, Any], path: str, value: Any = None) -> dict[str, Any]:
+    """Copy a real result and replace one field, such as "bbox.lon1". None removes it."""
+    result = deepcopy(original)
+    *parents, name = path.split(".")
+    target = result
+    for parent in parents:
+        target = target[parent]
+    if value is None:
+        del target[name]
+    else:
+        target[name] = value
+    return result
+
+
+GOA = LOCATIONS["goa"]
+BEACH = beaches(1)[0]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        pytest.param({}, id="no results field"),
+        pytest.param([], id="a list"),
+        pytest.param({"results": None}, id="results is null"),
+        pytest.param({"results": {}}, id="results is not a list"),
+        pytest.param({"results": [None]}, id="result is null"),
+        pytest.param({"results": [changed(GOA, "place_id")]}, id="no place_id"),
+        pytest.param({"results": [changed(GOA, "result_type")]}, id="no result_type"),
+        pytest.param({"results": [changed(GOA, "bbox.lon1")]}, id="half a box"),
+        pytest.param({"results": [changed(GOA, "lat", "north")]}, id="wrong latitude"),
+    ],
+)
+def test_unexpected_location_answer_is_an_error_and_is_not_saved(
+    answer: Any, tmp_path: Path
+) -> None:
+    server = FakeServer(lambda _: httpx.Response(200, content=json.dumps(answer)))
+    with pytest.raises(TravelDataError, match="could not be read"):
+        locate(server, tmp_path)
+    server.answer = location_server().answer
+    assert locate(server, tmp_path).name == "Goa"
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        pytest.param({}, id="no features field"),
+        pytest.param([], id="a list"),
+        pytest.param({"features": None}, id="features is null"),
+        pytest.param({"features": {}}, id="features is not a list"),
+        pytest.param({"features": [None]}, id="feature is null"),
+        pytest.param({"features": [changed(BEACH, "properties")]}, id="no properties"),
+        pytest.param({"features": [changed(BEACH, "properties.datasource")]}, id="no datasource"),
+        pytest.param({"features": [changed(BEACH, "properties.datasource.raw")]}, id="no tags"),
+        pytest.param(
+            {"features": [changed(BEACH, "properties.lat", "north")]}, id="wrong latitude"
+        ),
+    ],
+)
+def test_unexpected_places_answer_is_an_error_and_is_not_saved(answer: Any, tmp_path: Path) -> None:
+    server = FakeServer(lambda _: httpx.Response(200, content=json.dumps(answer)))
+    with pytest.raises(TravelDataError, match="could not be read"):
+        find(server, tmp_path)
+    server.answer = place_server(beach=[BEACH]).answer
+    assert ids(find(server, tmp_path)) == {1}
+
+
 @contextmanager
 def debug_logging(settings: Settings) -> Iterator[None]:
     """Set up logging as the app does, with every message shown. Undo it afterwards."""
@@ -288,6 +355,7 @@ def test_location_of_a_state(tmp_path: Path) -> None:
         place_id=LOCATIONS["goa"]["place_id"],
         is_state=True,
         region_code="IN-GA",
+        country="India",
     )
     request = server.requests[0]
     assert request.url.path == "/v1/geocode/search"
@@ -295,6 +363,10 @@ def test_location_of_a_state(tmp_path: Path) -> None:
     assert request.url.params["format"] == "json"
     assert request.url.params["lang"] == "en"
     assert request.url.params["limit"] == "1"
+
+
+def test_location_without_a_country_is_still_found(tmp_path: Path) -> None:
+    assert locate(location_server(country=None), tmp_path).country is None
 
 
 def test_location_of_a_city_is_not_a_state(tmp_path: Path) -> None:
@@ -400,23 +472,68 @@ def test_search_that_is_not_full_is_not_split(tmp_path: Path) -> None:
 # find_places: which places are kept
 
 
-@pytest.mark.parametrize(
-    ("location", "expected"),
-    [
-        pytest.param(STATE, {1}, id="state"),
-        pytest.param(SMALL_CITY, {1, 2, 3}, id="city"),
-        pytest.param(
-            STATE.model_copy(update={"region_code": None}), {1, 2, 3}, id="state without a code"
-        ),
-    ],
-)
+def split_server(whole: list[dict[str, Any]], quarter: list[dict[str, Any]]) -> FakeServer:
+    """The first beach search is full, so it is split. Every quarter gives the same places."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        params = request.url.params
+        if params["categories"] != "beach":
+            return reply(features=[])
+        is_whole = params["filter"] in ("place:state", "rect:73.7,15.4,73.9,15.6")
+        return reply(features=whole if is_whole else quarter)
+
+    return FakeServer(answer)
+
+
+def full_search(*known: dict[str, Any]) -> list[dict[str, Any]]:
+    return [*known, *beaches(5000, MAX_RESULTS - len(known))]
+
+
+def test_first_search_of_a_state_keeps_every_place(tmp_path: Path) -> None:
+    # Geoapify already used the exact boundary, so a missing or different code does not matter.
+    found = [*beaches(1), *beaches(2, region="IN-KA"), *beaches(3, region=None)]
+    assert ids(find(place_server(beach=found), tmp_path, location=STATE)) == {1, 2, 3}
+
+
 def test_places_outside_a_state_are_dropped(
-    location: Location, expected: set[int], tmp_path: Path
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    server = place_server(
-        beach=[*beaches(1), *beaches(2, region="IN-KA"), *beaches(3, region=None)]
-    )
-    assert ids(find(server, tmp_path, location=location)) == expected
+    caplog.set_level(logging.INFO)
+    # Known places have a Wikidata ID, so that the ranker always picks them.
+    first = beaches(1, region=None, wikidata="Q1")
+    quarter = [
+        *first,  # found again, so it is not counted as dropped
+        *beaches(2, wikidata="Q2"),
+        *beaches(3, region="IN-KA", wikidata="Q3"),
+        *beaches(4, 2, region=None, wikidata="Q4"),
+    ]
+    places = find(split_server(full_search(*first), quarter), tmp_path, location=STATE)
+    assert {1, 2} <= ids(places)
+    assert not ids(places) & {3, 4, 5}
+    # Each of the four quarters gives the same places.
+    assert "dropped 4 with another region code and 8 without one" in caplog.text
+
+
+def test_state_without_a_region_code_is_not_split(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    server = split_server(full_search(), [])
+    find(server, tmp_path, location=STATE.model_copy(update={"region_code": None}))
+    assert server.params("filter", "beach") == ["place:state"]
+    [warning] = [record for record in caplog.records if record.levelno == logging.WARNING]
+    assert "region code" in warning.getMessage()
+
+
+@pytest.mark.parametrize("code", ["IN-GA", None])
+def test_city_keeps_every_place_in_its_box(code: str | None, tmp_path: Path) -> None:
+    # The quarters cover the same box as the first search, so there is nothing to drop.
+    quarter = [
+        *beaches(1, region="IN-KA", wikidata="Q1"),
+        *beaches(2, region=None, wikidata="Q2"),
+    ]
+    city = SMALL_CITY.model_copy(update={"region_code": code})
+    places = find(split_server(full_search(), quarter), tmp_path, location=city)
+    assert {1, 2} <= ids(places)
 
 
 def test_sights_come_before_restaurants_without_duplicates(tmp_path: Path) -> None:

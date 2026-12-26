@@ -36,6 +36,7 @@ CACHE_TIME = timedelta(days=30)
 
 KM_PER_DEGREE = 111.2  # of latitude
 PLACE_LIST = TypeAdapter(list[Place])
+UNREADABLE = "The place search sent an answer that could not be read. Try again later."
 
 logger = logging.getLogger(__name__)
 
@@ -97,7 +98,7 @@ class GeoapifyPlaceSource(PlaceSource):
                 logger.warning("Invalid location cache entry; fetching again.")
 
         params = {"text": cleaned, "format": "json", "lang": "en", "limit": 1}
-        results = (await self._get(GEOCODE_URL, params))["results"]
+        results = self._items(await self._get(GEOCODE_URL, params), "results")
         if not results:
             raise TravelDataError("This destination was not found. Check the spelling.")
 
@@ -153,8 +154,7 @@ class GeoapifyPlaceSource(PlaceSource):
         places: list[Place] = []
         for category in categories:
             results = await self._search(location, category, diet)
-            mapped = [self._mapper.to_place(result) for result in results]
-            places.extend(place for place in mapped if place is not None)
+            places.extend(self._to_places(results))
         places = self._without_duplicates(places)
 
         await self._cache.set(key, PLACE_LIST.dump_json(places).decode(), CACHE_TIME)
@@ -166,22 +166,52 @@ class GeoapifyPlaceSource(PlaceSource):
         """Return every Geoapify result for one category.
 
         A full answer may miss some places, so then each quarter is searched too, but only once.
+
+        For a state, the first search uses its exact boundary, so all its results are kept. The
+        quarters also cover neighbouring states, so their results need the right region code.
+        Geoapify cannot join a place and a rect filter: on 2026-12-25 it ignored the place part.
         """
         whole = f"place:{location.place_id}" if location.is_state else self._rect(location.box)
         results = await self._fetch_places(category, whole, diet)
-        if len(results) >= MAX_RESULTS:
-            for quarter in self._quarters(location.box):
-                results += await self._fetch_places(category, self._rect(quarter), diet)
+        if len(results) < MAX_RESULTS:
+            return results
+        if location.is_state and not location.region_code:
+            logger.warning(
+                "%s has no region code, so its full %s search is not split. Some places may be "
+                "missing.",
+                location.name,
+                category,
+            )
+            return results
 
-        if location.is_state and location.region_code:
-            # Quarters also cover neighbouring states. Geoapify cannot join a place and a rect
-            # filter: on 2026-12-25 it ignored the place part.
-            return [
-                result
-                for result in results
-                if result["properties"].get("iso3166_2") == location.region_code
-            ]
-        return results
+        extra: list[dict[str, Any]] = []
+        for quarter in self._quarters(location.box):
+            extra += await self._fetch_places(category, self._rect(quarter), diet)
+        if location.is_state:
+            extra = self._inside_region(extra, results, location, category)
+        return results + extra
+
+    def _inside_region(
+        self,
+        extra: list[dict[str, Any]],
+        found: list[dict[str, Any]],
+        location: Location,
+        category: str,
+    ) -> list[dict[str, Any]]:
+        """Return the new results with the region code of the location. Log how many are dropped."""
+        found_ids = {result["properties"].get("place_id") for result in found}
+        new = [r for r in extra if r["properties"].get("place_id") not in found_ids]
+        codes = [result["properties"].get("iso3166_2") for result in new]
+        without_code = sum(not code for code in codes)
+        inside = [r for r, code in zip(new, codes, strict=True) if code == location.region_code]
+        logger.info(
+            "%s, %s: dropped %d with another region code and %d without one",
+            location.name,
+            category,
+            len(new) - len(inside) - without_code,
+            without_code,
+        )
+        return inside
 
     async def _fetch_places(
         self, category: str, area_filter: str, diet: set[Diet] | None
@@ -198,10 +228,13 @@ class GeoapifyPlaceSource(PlaceSource):
         }
         if diet:
             params["conditions"] = ",".join(sorted(diet))
-        return (await self._get(PLACES_URL, params))["features"]
+        results = self._items(await self._get(PLACES_URL, params), "features")
+        if not all(isinstance(result.get("properties"), dict) for result in results):
+            raise TravelDataError(UNREADABLE)
+        return results
 
-    async def _get(self, url: str, params: dict[str, str | int]) -> dict[str, Any]:
-        """Send one request with the key and return the JSON.
+    async def _get(self, url: str, params: dict[str, str | int]) -> Any:
+        """Send one request with the key and return the JSON, which can have any shape.
 
         Every failure becomes a TravelDataError. It is raised after the except blocks, so that it
         does not carry the httpx error, which contains the URL with the key.
@@ -224,7 +257,7 @@ class GeoapifyPlaceSource(PlaceSource):
         except httpx.HTTPError:
             message = "The place search could not be reached. Try again later."
         except ValueError:  # not JSON
-            message = "The place search sent an answer that could not be read. Try again later."
+            message = UNREADABLE
         raise TravelDataError(message)
 
     def _status_message(self, status: int) -> str:
@@ -234,22 +267,43 @@ class GeoapifyPlaceSource(PlaceSource):
             return "The place search has had too many requests. Try again later."
         return f"The place search failed with status {status}. Try again later."
 
+    def _items(self, answer: Any, name: str) -> list[dict[str, Any]]:
+        """Return the list of results. A missing list must not look like "nothing found"."""
+        items = answer.get(name) if isinstance(answer, dict) else None
+        if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
+            raise TravelDataError(UNREADABLE)
+        return items
+
     def _to_location(self, result: dict[str, Any]) -> Location:
         """Turn one Geocoding result into a Location. Small places can have no box."""
         box = result.get("bbox")
         if not box:
             raise TravelDataError("This destination has no known area. Try a city or a state.")
-        return Location(
-            name=result.get("name") or result["formatted"],
-            latitude=result["lat"],
-            longitude=result["lon"],
-            box=BoundingBox(
-                west=box["lon1"], south=box["lat1"], east=box["lon2"], north=box["lat2"]
-            ),
-            place_id=result["place_id"],
-            is_state=result.get("result_type") == "state",
-            region_code=result.get("iso3166_2"),
-        )
+        try:
+            return Location(
+                name=result.get("name") or result["formatted"],
+                latitude=result["lat"],
+                longitude=result["lon"],
+                box=BoundingBox(
+                    west=box["lon1"], south=box["lat1"], east=box["lon2"], north=box["lat2"]
+                ),
+                place_id=result["place_id"],
+                is_state=result["result_type"] == "state",
+                region_code=result.get("iso3166_2"),
+                country=result.get("country"),
+            )
+        except (KeyError, TypeError, ValueError):
+            raise TravelDataError(UNREADABLE) from None
+
+    def _to_places(self, results: list[dict[str, Any]]) -> list[Place]:
+        """Turn Places results into places. One without a name is skipped, which is normal."""
+        try:
+            if not all(result["properties"]["datasource"]["raw"] for result in results):
+                raise TravelDataError(UNREADABLE)
+            places = [self._mapper.to_place(result) for result in results]
+        except (AttributeError, KeyError, TypeError, ValueError):
+            raise TravelDataError(UNREADABLE) from None
+        return [place for place in places if place is not None]
 
     def _diagonal_km(self, box: BoundingBox) -> float:
         """Return the distance from corner to corner. Accurate enough for a size limit."""

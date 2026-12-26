@@ -6,12 +6,14 @@ import tempfile
 from abc import ABC, abstractmethod
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from time import monotonic
 
 from redis.asyncio import Redis, RedisError
 
 from app.core.config import Settings
 
 CACHE_FOLDER = Path(__file__).parents[2] / ".cache"
+SECONDS_BEFORE_RETRY = 30  # after a failed Redis call, which can take a second
 
 logger = logging.getLogger(__name__)
 
@@ -51,35 +53,47 @@ class Cache(ABC):
 
 
 class RedisCache(Cache):
-    """Keeps text in Redis. If Redis is down, it acts like an empty cache."""
+    """Keeps text in Redis. If Redis is down, it acts like an empty cache.
+
+    After a failed call, Redis is skipped for a while, so that the app does not wait every time.
+    """
 
     def __init__(self, client: Redis) -> None:
         """client: must use decode_responses=True, so that get returns text."""
         self._client = client
         self._is_down = False
+        self._retry_at = 0.0
 
     async def get(self, key: str) -> str | None:
+        if self._is_skipped():
+            return None
         try:
             value = await self._client.get(key)
         except RedisError:
-            self._warn_once()
+            self._mark_down()
             return None
         self._is_down = False
         return value
 
     async def set(self, key: str, value: str, ttl: timedelta) -> None:
+        if self._is_skipped():
+            return
         try:
             await self._client.set(key, value, ex=ttl)
         except RedisError:
-            self._warn_once()
+            self._mark_down()
         else:
             self._is_down = False
 
     async def close(self) -> None:
         await self._client.aclose()
 
-    def _warn_once(self) -> None:
+    def _is_skipped(self) -> bool:
+        return self._is_down and monotonic() < self._retry_at
+
+    def _mark_down(self) -> None:
         """Log one warning per outage. Leave out the error, which can contain the address."""
+        self._retry_at = monotonic() + SECONDS_BEFORE_RETRY
         if not self._is_down:
             logger.warning("Redis is unavailable, so the cache is skipped until it is back.")
             self._is_down = True

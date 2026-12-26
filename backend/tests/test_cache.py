@@ -12,6 +12,7 @@ from redis.asyncio import Redis
 from redis.asyncio.retry import Retry
 from redis.backoff import NoBackoff
 from redis.exceptions import ConnectionError as RedisConnectionError
+from redis.exceptions import TimeoutError as RedisTimeoutError
 
 from app.core.cache import Cache, CacheFactory, DiskCache, RedisCache, cache_key
 from app.core.config import Settings
@@ -28,7 +29,19 @@ async def open_cache(name: str, folder: Path) -> AsyncIterator[Cache]:
         yield DiskCache(folder)
         return
     assert REDIS_URL is not None
-    async with Redis.from_url(REDIS_URL.get_secret_value(), decode_responses=True) as client:
+    async with Redis.from_url(
+        REDIS_URL.get_secret_value(),
+        decode_responses=True,
+        socket_connect_timeout=2,
+        retry=Retry(NoBackoff(), 0),
+    ) as client:
+        try:
+            await client.ping()
+            is_running = True
+        except (RedisConnectionError, RedisTimeoutError):
+            is_running = False
+        if not is_running:  # outside the except block, because the error can contain the address
+            pytest.fail("Redis is not running. Start it, or remove REDIS_URL.", pytrace=False)
         yield RedisCache(client)
 
 
@@ -101,18 +114,71 @@ class FlakyRedis:
 
     def __init__(self, *errors: Exception | None) -> None:
         self._errors = list(errors)
+        self.calls = 0
 
     async def set(self, *_: Any, **__: Any) -> None:
+        self.calls += 1
         error = self._errors.pop(0)
         if error:
             raise error
 
+    async def get(self, key: str) -> str:
+        await self.set()
+        return "saved"
 
-def test_second_redis_outage_is_logged_again(caplog: pytest.LogCaptureFixture) -> None:
+
+class Clock:
+    """A clock that only moves when a test moves it."""
+
+    def __init__(self) -> None:
+        self.seconds = 1000.0
+
+    def __call__(self) -> float:
+        return self.seconds
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> Clock:
+    clock = Clock()
+    monkeypatch.setattr("app.core.cache.monotonic", clock)
+    return clock
+
+
+def test_redis_is_skipped_for_30_seconds_after_a_failure(clock: Clock) -> None:
+    redis = FlakyRedis(RedisConnectionError(), None)
+    cache = RedisCache(cast(Redis, redis))
+    assert asyncio.run(cache.get("key")) is None
+    clock.seconds += 29
+    assert asyncio.run(cache.get("key")) is None
+    asyncio.run(cache.set("key", "value", HOUR))
+    assert redis.calls == 1
+
+    clock.seconds += 1
+    assert asyncio.run(cache.get("key")) == "saved"
+    assert redis.calls == 2
+
+
+def test_redis_that_is_still_down_is_skipped_again_without_a_new_warning(
+    clock: Clock, caplog: pytest.LogCaptureFixture
+) -> None:
+    redis = FlakyRedis(RedisConnectionError(), RedisConnectionError())
+    cache = RedisCache(cast(Redis, redis))
+    asyncio.run(cache.get("key"))
+    clock.seconds += 30
+    asyncio.run(cache.get("key"))
+    asyncio.run(cache.get("key"))
+    assert redis.calls == 2
+    assert len(caplog.records) == 1
+
+
+def test_second_redis_outage_is_logged_again(
+    clock: Clock, caplog: pytest.LogCaptureFixture
+) -> None:
     down = RedisConnectionError()
-    cache = RedisCache(cast(Redis, FlakyRedis(down, down, None, down)))
-    for _ in range(4):
+    cache = RedisCache(cast(Redis, FlakyRedis(down, None, down)))
+    for _ in range(3):
         asyncio.run(cache.set("key", "value", HOUR))
+        clock.seconds += 30
     assert len(caplog.records) == 2
 
 

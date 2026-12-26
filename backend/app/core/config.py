@@ -15,6 +15,10 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     database_url: SecretStr
 
+    geoapify_api_key: SecretStr | None = None
+
+    redis_url: SecretStr | None = None
+
 
 @lru_cache
 def get_settings() -> Settings:

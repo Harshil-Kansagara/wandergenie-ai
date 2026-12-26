@@ -17,3 +17,5 @@ dist/
 # Editors
 .idea/
 .vs/
+
+.cache/

@@ -1,0 +1,463 @@
+[
+  {
+    "type": "Feature",
+    "properties": {
+      "name": "Caji Square Femely rest",
+      "lat": 15.3486128,
+      "lon": 73.893538,
+      "datasource": {
+        "sourcename": "openstreetmap",
+        "raw": {
+          "lat": 15.3486128,
+          "lon": 73.893538,
+          "name": "Caji Square Femely rest",
+          "osm_id": 6284253086,
+          "amenity": "restaurant",
+          "name:en": "Caji Square Family rest",
+          "osm_type": "n",
+          "opening_hours": "Mo-Su 11:00-14:30, 18:30-23:00",
+          "diet:vegetarian": "yes"
+        }
+      }
+    },
+    "geometry": {
+      "type": "Point",
+      "coordinates": [
+        73.893538,
+        15.3486128
+      ]
+    }
+  },
+  {
+    "type": "Feature",
+    "properties": {
+      "name": "Grümps",
+      "lat": 15.546424,
+      "lon": 73.804764,
+      "datasource": {
+        "sourcename": "openstreetmap",
+        "raw": {
+          "lat": 15.546424,
+          "lon": 73.804764,
+          "name": "Grümps",
+          "osm_id": 12243907296,
+          "amenity": "restaurant",
+          "osm_type": "n",
+          "opening_hours": "Mo,We-Su 19:00-24:00",
+          "diet:vegetarian": "yes",
+          "diet:gluten_free": "yes"
+        }
+      }
+    },
+    "geometry": {
+      "type": "Point",
+      "coordinates": [
+        73.804764,
+        15.546424
+      ]
+    }
+  },
+  {
+    "type": "Feature",
+    "properties": {
+      "name": "Gratitude Cafe",
+      "lat": 15.5753121,
+      "lon": 73.7472715,
+      "datasource": {
+        "sourcename": "openstreetmap",
+        "raw": {
+          "lat": 15.5753121,
+          "lon": 73.7472715,
+          "name": "Gratitude Cafe",
+          "osm_id": 10724332882,
+          "amenity": "restaurant",
+          "osm_type": "n",
+          "diet:vegan": "yes",
+          "opening_hours": "Mo-Su 09:45-22:30"
+        }
+      }
+    },
+    "geometry": {
+      "type": "Point",
+      "coordinates": [
+        73.7472715,
+        15.5753121
+      ]
+    }
+  },
+  {
+    "type": "Feature",
+    "properties": {
+      "name": "Anveet Pure. Veg Restaurant",
+      "lat": 15.4018734,
+      "lon": 74.0035187,
+      "datasource": {
+        "sourcename": "openstreetmap",
+        "raw": {
+          "lat": 15.4018734,
+          "lon": 74.0035187,
+          "name": "Anveet Pure. Veg Restaurant",
+          "osm_id": 5921458664,
+          "amenity": "restaurant",
+          "osm_type": "n",
+          "diet:vegetarian": "only"
+        }
+      }
+    },
+    "geometry": {
+      "type": "Point",
+      "coordinates": [
+        74.0035187,
+        15.4018734
+      ]
+    }
+  },
+  {
+    "type": "Feature",
+    "properties": {
+      "name": "Veda5 Saatvic cafe",
+      "lat": 15.6771278,
+      "lon": 73.7083076,
+      "datasource": {
+        "sourcename": "openstreetmap",
+        "raw": {
+          "lat": 15.6771278,
+          "lon": 73.7083076,
+          "name": "Veda5 Saatvic cafe",
+          "osm_id": 8914549948,
+          "amenity": "restaurant",
+          "osm_type": "n",
+          "diet:vegan": "yes",
+          "diet:vegetarian": "yes",
+          "diet:gluten_free": "yes"
+        }
+      }
+    },
+    "geometry": {
+      "type": "Point",
+      "coordinates": [
+        73.7083076,
+        15.6771278
+      ]
+    }
+  },
+  {
+    "type": "Feature",
+    "properties": {
+      "name": "Cheeky Monkey",
+      "lat": 15.6903807,
+      "lon": 73.7022239,
+      "datasource": {
+        "sourcename": "openstreetmap",
+        "raw": {
+          "lat": 15.6903807,
+          "lon": 73.7022239,
+          "name": "Cheeky Monkey",
+          "osm_id": 6266316594,
+          "amenity": "cafe",
+          "osm_type": "n",
+          "diet:vegan": "only",
+          "diet:vegetarian": "yes"
+        }
+      }
+    },
+    "geometry": {
+      "type": "Point",
+      "coordinates": [
+        73.7022239,
+        15.6903807
+      ]
+    }
+  },
+  {
+    "type": "Feature",
+    "properties": {
+      "name": "Rimo Fast Food",
+      "lat": 15.6201778,
+      "lon": 73.737047,
+      "datasource": {
+        "sourcename": "openstreetmap",
+        "raw": {
+          "lat": 15.6201778,
+          "lon": 73.737047,
+          "name": "Rimo Fast Food",
+          "osm_id": 7020444486,
+          "amenity": "restaurant",
+          "osm_type": "n",
+          "opening_hours": "Fr-We 08:30-23:00; Th 18:00-23:00"
+        }
+      }
+    },
+    "geometry": {
+      "type": "Point",
+      "coordinates": [
+        73.737047,
+        15.6201778
+      ]
+    }
+  },
+  {
+    "type": "Feature",
+    "properties": {
+      "name": "एल्बर्ट हॉल",
+      "lat": 26.9117053,
+      "lon": 75.8194973,
+      "datasource": {
+        "sourcename": "openstreetmap",
+        "raw": {
+          "name": "एल्बर्ट हॉल",
+          "osm_id": 1496872519,
+          "name:en": "Albert Hall",
+          "tourism": "museum",
+          "osm_type": "n",
+          "wikidata": "Q4710411"
+        }
+      }
+    },
+    "geometry": {
+      "type": "Point",
+      "coordinates": [
+        75.81949729999998,
+        26.91170530006759
+      ]
+    }
+  },
+  {
+    "type": "Feature",
+    "properties": {
+      "name": "Braganza House",
+      "lat": 15.2611993,
+      "lon": 74.0435367,
+      "datasource": {
+        "sourcename": "openstreetmap",
+        "raw": {
+          "name": "Braganza House",
+          "osm_id": 1408882771,
+          "tourism": "museum",
+          "historic": "manor",
+          "osm_type": "w"
+        }
+      }
+    },
+    "geometry": {
+      "type": "Point",
+      "coordinates": [
+        74.04353669283654,
+        15.261199249938146
+      ]
+    }
+  },
+  {
+    "type": "Feature",
+    "properties": {
+      "name": "Baga Beach",
+      "lat": 15.5573721,
+      "lon": 73.75098,
+      "datasource": {
+        "sourcename": "openstreetmap",
+        "raw": {
+          "lat": 15.557752925760239,
+          "lon": 73.75058534354207,
+          "name": "Baga Beach",
+          "osm_id": 6423947,
+          "natural": "beach",
+          "tourism": "attraction",
+          "osm_type": "r",
+          "wikidata": "Q26793786"
+        }
+      }
+    },
+    "geometry": {
+      "type": "Point",
+      "coordinates": [
+        73.75058534354207,
+        15.557752925760239
+      ]
+    }
+  },
+  {
+    "type": "Feature",
+    "properties": {
+      "name": "Panjim city view point",
+      "lat": 15.4900856,
+      "lon": 73.828682,
+      "datasource": {
+        "sourcename": "openstreetmap",
+        "raw": {
+          "name": "Panjim city view point",
+          "osm_id": 198742827,
+          "tourism": "viewpoint",
+          "osm_type": "n"
+        }
+      }
+    },
+    "geometry": {
+      "type": "Point",
+      "coordinates": [
+        73.828682,
+        15.490085599965111
+      ]
+    }
+  },
+  {
+    "type": "Feature",
+    "properties": {
+      "name": "Ram Niwas Public Gardens",
+      "lat": 26.9131156,
+      "lon": 75.8199189,
+      "datasource": {
+        "sourcename": "openstreetmap",
+        "raw": {
+          "lat": 26.91226902674477,
+          "lon": 75.81936316483834,
+          "name": "Ram Niwas Public Gardens",
+          "osm_id": 272783001,
+          "leisure": "park",
+          "osm_type": "w",
+          "wikidata": "Q2770471"
+        }
+      }
+    },
+    "geometry": {
+      "type": "Point",
+      "coordinates": [
+        75.81936316483834,
+        26.91226902674477
+      ]
+    }
+  },
+  {
+    "type": "Feature",
+    "properties": {
+      "name": "Reis Magos Fort",
+      "lat": 15.4965081,
+      "lon": 73.8091316,
+      "datasource": {
+        "sourcename": "openstreetmap",
+        "raw": {
+          "name": "Reis Magos Fort",
+          "osm_id": 194550880,
+          "name:en": "Reis Magos Fort",
+          "tourism": "attraction",
+          "historic": "fort",
+          "osm_type": "w",
+          "wikidata": "Q10283654"
+        }
+      }
+    },
+    "geometry": {
+      "type": "Point",
+      "coordinates": [
+        73.80913161703482,
+        15.496508099965869
+      ]
+    }
+  },
+  {
+    "type": "Feature",
+    "properties": {
+      "name": "Dudhsagar Falls",
+      "lat": 15.3156176,
+      "lon": 74.3142493,
+      "datasource": {
+        "sourcename": "openstreetmap",
+        "raw": {
+          "name": "Dudhsagar Falls",
+          "osm_id": 1241285499,
+          "name:en": "Dudhsagar Falls",
+          "tourism": "attraction",
+          "osm_type": "n",
+          "wikidata": "Q37545"
+        }
+      }
+    },
+    "geometry": {
+      "type": "Point",
+      "coordinates": [
+        74.3142493,
+        15.315617599944568
+      ]
+    }
+  },
+  {
+    "type": "Feature",
+    "properties": {
+      "name": "Shri Damodar Temple",
+      "lat": 15.1866069,
+      "lon": 74.0945996,
+      "datasource": {
+        "sourcename": "openstreetmap",
+        "raw": {
+          "lat": 15.186616942329257,
+          "lon": 74.09453598394529,
+          "name": "Shri Damodar Temple",
+          "osm_id": 10854176,
+          "amenity": "place_of_worship",
+          "osm_type": "r",
+          "wikidata": "Q24906612"
+        }
+      }
+    },
+    "geometry": {
+      "type": "Point",
+      "coordinates": [
+        74.09453598394529,
+        15.186616942329257
+      ]
+    }
+  },
+  {
+    "type": "Feature",
+    "properties": {
+      "name": "Our Lady of the Hill Chapel",
+      "lat": 15.5044779,
+      "lon": 73.9235186,
+      "datasource": {
+        "sourcename": "openstreetmap",
+        "raw": {
+          "lat": 15.504477949999998,
+          "lon": 73.92351855,
+          "name": "Our Lady of the Hill Chapel",
+          "osm_id": 44016384,
+          "amenity": "place_of_worship",
+          "historic": "yes",
+          "osm_type": "w",
+          "wikidata": "Q28041245"
+        }
+      }
+    },
+    "geometry": {
+      "type": "Point",
+      "coordinates": [
+        73.92351855,
+        15.504477949999998
+      ]
+    }
+  },
+  {
+    "type": "Feature",
+    "properties": {
+      "name": "Old Goa",
+      "lat": 15.5023329,
+      "lon": 73.9117432,
+      "datasource": {
+        "sourcename": "openstreetmap",
+        "raw": {
+          "name": "Old Goa",
+          "osm_id": 245632163,
+          "name:en": "Old Goa",
+          "historic": "yes",
+          "osm_type": "n",
+          "wikidata": "Q553907"
+        }
+      }
+    },
+    "geometry": {
+      "type": "Point",
+      "coordinates": [
+        73.91174319999999,
+        15.502332899966559
+      ]
+    }
+  }
+]

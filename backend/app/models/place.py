@@ -18,3 +18,6 @@ class Place(BaseModel):
 
     # True means offered and False means not offered. A missing diet means not stated.
     diet_options: dict[Diet, bool] = Field(default_factory=dict)
+
+    # Set for well-known places, so PlaceRanker can put them first.
+    wikidata_id: str | None = None

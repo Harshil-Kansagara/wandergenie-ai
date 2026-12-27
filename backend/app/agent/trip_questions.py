@@ -1,0 +1,60 @@
+from collections.abc import Callable
+from datetime import date
+
+from app.models.trip import TripRequest
+
+
+class TripQuestions:
+    """Decides what to ask the user before planning. It uses no model."""
+
+    def __init__(self, today: Callable[[], date]) -> None:
+        self._today = today
+
+    def find_missing(self, request: TripRequest, already_asked: bool) -> str | None:
+        """Return one question about everything that is missing, or None if nothing is.
+
+        already_asked: True after the first question. Optional details are asked for only once.
+        """
+        required = self._required(request)
+        optional = [] if already_asked else self._optional(request)
+
+        parts: list[str] = []
+        if required:
+            parts.append(self._list("To plan your trip, please tell me:", required))
+        if optional:
+            parts.append(self._list("Optional, but it makes the plan better:", optional))
+        return "\n\n".join(parts) or None
+
+    def can_skip(self, request: TripRequest) -> bool:
+        """Say if the trip can be planned without another answer."""
+        return not self._required(request)
+
+    def _required(self, request: TripRequest) -> list[str]:
+        missing: list[str] = []
+        if not (request.destination or "").strip():
+            missing.append("where you want to go")
+
+        start = request.start_date
+        if start is None:
+            missing.append("the start date")
+        elif start < self._today():
+            missing.append(
+                f"a new start date, because {start.day} {start:%B %Y} is in the past",
+            )
+
+        if request.days is None:
+            missing.append("how many days (1 to 14)")
+        return missing
+
+    def _optional(self, request: TripRequest) -> list[str]:
+        missing: list[str] = []
+        if request.travellers is None:
+            missing.append("the number of travellers")
+        if request.budget_inr is None:
+            missing.append("your budget in rupees for the whole group, without flights and hotels")
+        if request.diet is None and not request.other_diet:
+            missing.append("any food needs, such as vegetarian, halal or an allergy")
+        return missing
+
+    def _list(self, title: str, items: list[str]) -> str:
+        return "\n".join([title, *(f"- {item}" for item in items)])

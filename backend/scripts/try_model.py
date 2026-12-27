@@ -1,6 +1,6 @@
-"""Send one real request to the model in MODEL, and show the answer and what it cost.
+"""Send one real trip request to the model in MODEL, and show the answer and what it cost.
 
-Run from backend/: uv run python -m scripts.try_model
+Run from backend/: uv run python -m scripts.try_model "A weekend in Jaipur, one of us is Jain"
 """
 
 import asyncio
@@ -8,8 +8,10 @@ import sys
 from datetime import date
 
 import httpx
-from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.messages import HumanMessage
 
+from app.agent.request_reader import RequestReader
+from app.agent.trip_questions import TripQuestions
 from app.core.config import get_settings
 from app.core.logging import LoggingConfigurator
 from app.llm.chat_model_factory import ChatModelFactory
@@ -22,7 +24,7 @@ REQUEST = "3 days in Goa for 2 people, vegetarian"
 LIMIT_HEADERS = "x-ratelimit-"
 
 
-async def try_model() -> None:
+async def try_model(words: str) -> None:
     settings = get_settings()
     LoggingConfigurator(settings).configure()
     limits: dict[str, str] = {}
@@ -33,15 +35,14 @@ async def try_model() -> None:
     async with httpx.AsyncClient(event_hooks={"response": [save_limits]}) as http_client:
         factory = ChatModelFactory(settings, http_client)
         client = ModelClient(factory.create(), factory.profile)
-        model = StructuredModel(client, factory.profile)
-        instructions = (
-            f"Today is {date.today()}. Read the trip request. Use null for what is not stated."
-        )
+        reader = RequestReader(StructuredModel(client, factory.profile), today=date.today)
         try:
-            result = await model.ask(
-                [SystemMessage(instructions), HumanMessage(REQUEST)], TripRequest
+            result = await reader.read([HumanMessage(words)], TripRequest())
+            print(f"\n{words}\n{result.value.model_dump_json(indent=2)}")
+            question = TripQuestions(today=date.today).find_missing(
+                result.value, already_asked=False
             )
-            print(f"\n{REQUEST}\n{result.value.model_dump_json(indent=2)}")
+            print(f"\nWe would ask:\n{question or 'nothing'}")
             record = result.record
         except ModelCallError as error:
             print(f"\nFailed: {error}")
@@ -56,7 +57,7 @@ async def try_model() -> None:
 
 def main() -> None:
     try:
-        asyncio.run(try_model())
+        asyncio.run(try_model(" ".join(sys.argv[1:]) or REQUEST))
     except ValueError as error:  # MODEL is not allowed, or its key is missing
         sys.exit(f"Error: {error}")
 

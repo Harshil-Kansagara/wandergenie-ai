@@ -3,6 +3,9 @@ import sys
 
 from app.core.config import Settings
 
+# At DEBUG these write whole prompts and answers, and at INFO every URL.
+QUIET_LOGGERS = ("httpx", "httpx2", "httpcore", "groq", "openai", "ollama", "langsmith")
+
 
 class LocalFormatter(logging.Formatter):
     """Readable single-line format for the terminal, with any structured fields appended."""
@@ -34,4 +37,5 @@ class LoggingConfigurator:
             uv_logger = logging.getLogger(name)
             uv_logger.handlers.clear()
             uv_logger.propagate = True
-        logging.getLogger("httpx").setLevel(logging.WARNING)
+        for name in QUIET_LOGGERS:
+            logging.getLogger(name).setLevel(logging.WARNING)

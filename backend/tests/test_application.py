@@ -2,6 +2,7 @@ import asyncio
 from datetime import date
 from unittest.mock import AsyncMock
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.core.application import WanderGenieApplication
@@ -38,3 +39,10 @@ def test_sources_use_the_cache_of_the_app(settings: Settings) -> None:
     cache.get.return_value = WEATHER_LIST.dump_json([sunny]).decode()
     forecast = asyncio.run(application.weather_source.get_forecast(SMALL_CITY, today, days=1))
     assert forecast == {today: sunny}
+
+
+@pytest.mark.parametrize("model", ["unknown:model", "groq:openai/gpt-oss-120b"])
+def test_app_does_not_start_with_a_wrong_model_or_no_key(settings: Settings, model: str) -> None:
+    wrong = settings.model_copy(update={"model": model})
+    with pytest.raises(ValueError, match="MODEL="):
+        WanderGenieApplication(wrong, AsyncMock(spec=Cache))

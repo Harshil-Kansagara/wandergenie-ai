@@ -8,6 +8,9 @@ from app.api.health import HealthController
 from app.core.cache import Cache, CacheFactory
 from app.core.config import Settings
 from app.core.logging import LoggingConfigurator
+from app.llm.chat_model_factory import ChatModelFactory
+from app.llm.model_client import ModelClient
+from app.llm.structured_model import StructuredModel
 from app.travel.place_mapper import PlaceMapper
 from app.travel.place_ranker import PlaceRanker
 from app.travel.place_source import GeoapifyPlaceSource, PlaceSource
@@ -37,6 +40,11 @@ class WanderGenieApplication:
             settings.geoapify_api_key,
         )
         self.weather_source: WeatherSource = OpenMeteoWeatherSource(self._http_client, self._cache)
+
+        # Fails here, at startup, if MODEL is not allowed or its key is missing.
+        factory = ChatModelFactory(settings)
+        client = ModelClient(factory.create(), factory.profile)
+        self.model = StructuredModel(client, factory.profile)
 
         self._controllers = [HealthController(settings)]
 

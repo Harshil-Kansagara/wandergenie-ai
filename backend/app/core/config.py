@@ -15,6 +15,12 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     database_url: SecretStr
 
+    # The provider and the model, such as groq:openai/gpt-oss-120b. PROFILES lists them all.
+    model: str = "fake"
+    groq_api_key: SecretStr | None = None
+    openai_api_key: SecretStr | None = None
+    ollama_base_url: str = "http://localhost:11434"
+
     geoapify_api_key: SecretStr | None = None
 
     redis_url: SecretStr | None = None

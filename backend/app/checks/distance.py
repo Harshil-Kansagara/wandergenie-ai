@@ -16,7 +16,11 @@ EARTH_RADIUS_KM = 6371
 
 
 def road_km(start: Place, end: Place) -> float:
-    """Return the straight-line distance on the globe, times ROAD_FACTOR."""
+    return straight_km(start, end) * ROAD_FACTOR
+
+
+def straight_km(start: Place, end: Place) -> float:
+    """Return the distance on the globe, without roads."""
     lat1 = math.radians(start.latitude)
     lat2 = math.radians(end.latitude)
     delta_lat = lat2 - lat1
@@ -28,7 +32,7 @@ def road_km(start: Place, end: Place) -> float:
         + math.cos(lat1) * math.cos(lat2) * math.sin(delta_lon / 2) ** 2
     )
     central_angle = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
-    return EARTH_RADIUS_KM * central_angle * ROAD_FACTOR
+    return EARTH_RADIUS_KM * central_angle
 
 
 def travel_minutes(km: float) -> float:

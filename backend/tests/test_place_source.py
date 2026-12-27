@@ -62,16 +62,18 @@ STATE = Location(
 def copies(
     of: int, first_id: int, count: int, region: str | None = "IN-GA", **tags: str
 ) -> list[dict[str, Any]]:
-    """Copy one real place, with new IDs and tags."""
+    """Copy one real place, with new IDs, names and tags."""
     original = record(of)
     tags_of(original).pop("wikidata", None)
+    tags_of(original).pop("name:en", None)
     if region:
         original["properties"]["iso3166_2"] = region
     result = []
     for osm_id in range(first_id, first_id + count):
         copy = deepcopy(original)
         copy["properties"]["place_id"] = f"place-{osm_id}"
-        tags_of(copy).update(osm_id=osm_id, **tags)
+        # Sights with the same name and position would count as one.
+        tags_of(copy).update({"osm_id": osm_id, "name": f"Copy {osm_id}"} | tags)
         result.append(copy)
     return result
 

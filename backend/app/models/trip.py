@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 from pydantic import BaseModel, Field
 
@@ -23,3 +23,9 @@ class TripRequest(BaseModel):
     other_diet: str | None = None
     interests: list[str] = Field(default_factory=list)
     pace: Pace = Pace.NORMAL
+
+    def date_of(self, day_number: int) -> date:
+        """Return the date of a day of the trip. The first day is day 1."""
+        if self.start_date is None:
+            raise ValueError("The trip has no start date yet")
+        return self.start_date + timedelta(days=day_number - 1)

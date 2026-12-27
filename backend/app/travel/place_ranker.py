@@ -1,5 +1,8 @@
+import re
+import unicodedata
 from itertools import zip_longest
 
+from app.checks.distance import straight_km
 from app.enums.diet import Diet
 from app.models.location import BoundingBox
 from app.models.place import Place
@@ -7,6 +10,7 @@ from app.models.place import Place
 MAX_SIGHTS = 60
 MAX_RESTAURANTS = 20
 GRID_SIZE = 3
+SAME_SIGHT_KM = 0.5
 
 
 class PlaceRanker:
@@ -14,6 +18,7 @@ class PlaceRanker:
 
     def pick_sights(self, places: list[Place], box: BoundingBox) -> list[Place]:
         """Return up to MAX_SIGHTS places, with well-known ones (in Wikidata) first."""
+        places = self._without_same_sights(places)
         known = [place for place in places if place.wikidata_id]
         others = [place for place in places if not place.wikidata_id]
         return self._spread_groups([known, others], box, MAX_SIGHTS)
@@ -37,6 +42,43 @@ class PlaceRanker:
 
         best_first = [groups[yes_count] for yes_count in sorted(groups, reverse=True)]
         return self._spread_groups(best_first, box, MAX_RESTAURANTS)
+
+    def _without_same_sights(self, places: list[Place]) -> list[Place]:
+        """Keep one entry for each sight. OpenStreetMap has "Fort Aguada" and "Aguada Fort"."""
+        words = {place.id: self._words(place.name) for place in places}
+        kept_ids: set[str] = set()
+        wikidata_ids: set[str] = set()
+        # The same sight always shares a word, so only those places have to be compared.
+        by_word: dict[str, list[Place]] = {}
+
+        # The first one stays: the entry that says more, or else the shorter name.
+        for place in sorted(
+            places, key=lambda p: (not p.wikidata_id, not p.opening_hours, len(words[p.id]))
+        ):
+            similar = [other for word in words[place.id] for other in by_word.get(word, [])]
+            if place.wikidata_id in wikidata_ids or any(
+                self._is_same_name(words[place.id], words[other.id])
+                and straight_km(place, other) <= SAME_SIGHT_KM
+                for other in similar
+            ):
+                continue
+            kept_ids.add(place.id)
+            for word in words[place.id]:
+                by_word.setdefault(word, []).append(place)
+            if place.wikidata_id:
+                wikidata_ids.add(place.wikidata_id)
+        return [place for place in places if place.id in kept_ids]
+
+    def _is_same_name(self, first: frozenset[str], second: frozenset[str]) -> bool:
+        """Also True if one name has all the words of the other, such as "Albert Hall Museum"."""
+        common = first & second
+        return first == second or (len(common) >= 2 and common in (first, second))
+
+    def _words(self, name: str) -> frozenset[str]:
+        """Return the words without capitals and accents."""
+        letters = unicodedata.normalize("NFKD", name.casefold())
+        plain = "".join(letter for letter in letters if not unicodedata.combining(letter))
+        return frozenset(re.findall(r"\w+", plain))
 
     def _spread_groups(
         self, groups: list[list[Place]], box: BoundingBox, limit: int

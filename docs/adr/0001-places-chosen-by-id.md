@@ -1,6 +1,6 @@
 # 1. The model chooses places by ID
 
-Status: accepted
+Status: accepted, 2026-12-24
 
 ## Context
 

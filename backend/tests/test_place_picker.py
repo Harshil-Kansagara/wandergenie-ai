@@ -3,6 +3,8 @@ from typing import Any
 import pytest
 
 from app.agent.place_picker import MAX_RESTAURANTS, PlacePicker
+from app.checks.cost_estimator import CostEstimator
+from app.checks.country_costs import COSTS
 from app.checks.opening_hours_reader import OpeningHoursReader
 from app.enums.diet import Diet
 from app.enums.pace import Pace
@@ -10,7 +12,7 @@ from app.models.place import Place
 from app.models.plan import Stop
 from tests.plan_data import make_context, make_place, make_stop, make_weather
 
-PICKER = PlacePicker(OpeningHoursReader())
+PICKER = PlacePicker(OpeningHoursReader(), CostEstimator(COSTS))
 WET, DRY = 35.0, 0.0
 KM = 1 / 111.2  # in degrees of latitude
 
@@ -146,6 +148,13 @@ def test_interest_matches_the_kind(interest: str, kind: str) -> None:
 
 def test_unknown_interest_changes_nothing() -> None:
     assert pick([sight("a"), sight("b")], interests=["surfing", ""]) == ["a", "b"]
+
+
+def test_free_sights_come_first_only_to_save_money() -> None:
+    places = [sight("paid", wikidata_id="Q1"), sight("free", kind="beach")]
+    context = make_context([], places=places, travellers=2)
+    assert [place.id for place in PICKER.pick(1, context)] == ["paid", "free"]
+    assert [place.id for place in PICKER.pick(1, context, free_first=True)] == ["free", "paid"]
 
 
 # Restaurants

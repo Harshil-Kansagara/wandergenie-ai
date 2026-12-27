@@ -32,6 +32,16 @@ def test_day_costs_entry_and_travel_without_food() -> None:
     assert ESTIMATOR.day_cost(beach_day, CONTEXT) == pytest.approx(133, abs=1)
 
 
+def test_free_places_depend_on_the_kind() -> None:
+    assert ESTIMATOR.is_free(NORTH, CONTEXT)
+    assert not ESTIMATOR.is_free(MUSEUM, CONTEXT)
+
+
+def test_place_is_not_called_free_without_prices() -> None:
+    abroad = make_context([], places=[], location=GOA.model_copy(update={"country": "Nepal"}))
+    assert not ESTIMATOR.is_free(NORTH, abroad)
+
+
 def test_total_is_food_and_every_day() -> None:
     assert ESTIMATOR.total(CONTEXT) == pytest.approx(633, abs=1)
 

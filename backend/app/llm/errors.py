@@ -1,3 +1,5 @@
+import math
+
 from app.enums.failure_reason import FailureReason
 from app.llm.call_record import CallRecord
 
@@ -21,3 +23,12 @@ class ModelCallError(Exception):
         self.reason = reason
         self.record = record
         self.retry_after = retry_after
+
+    @property
+    def user_message(self) -> str:
+        """Return the message, and how long to wait if it is more than a minute."""
+        if self.retry_after is None or self.retry_after <= 60:
+            return str(self)
+        minutes = math.ceil(self.retry_after / 60)
+        wait = f"{minutes} minutes" if minutes < 120 else f"{math.ceil(minutes / 60)} hours"
+        return f"{self} You can continue in about {wait}."

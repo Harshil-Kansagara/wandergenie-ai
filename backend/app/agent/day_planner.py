@@ -1,0 +1,85 @@
+from dataclasses import dataclass
+
+from app.agent.day_prompt_writer import DayPromptWriter
+from app.agent.place_picker import PlacePicker
+from app.checks.plan_context import PlanContext
+from app.llm.call_record import CallRecord
+from app.llm.structured_model import StructuredModel
+from app.models.plan import DayDraft, DayPlan, DayRepair, Problem, Stop
+
+
+@dataclass(frozen=True)
+class PlannedDay:
+    """A day, and what it cost. No calls if there was nothing to choose from."""
+
+    day: DayPlan
+    calls: list[CallRecord]
+
+
+class DayPlanner:
+    """Lets the model draft or repair one day. Code decides the date and the places on offer."""
+
+    def __init__(
+        self, model: StructuredModel, picker: PlacePicker, writer: DayPromptWriter
+    ) -> None:
+        self._model = model
+        self._picker = picker
+        self._writer = writer
+
+    async def draft(self, day_number: int, context: PlanContext) -> PlannedDay:
+        """Plan a new day. Its places are not used on the days that context already has.
+
+        Raises ModelCallError if the model gives no usable answer.
+        """
+        places = self._picker.pick(day_number, context)
+        if not places:
+            return PlannedDay(self._make_day(day_number, [], context), calls=[])
+
+        messages = self._writer.write_draft(day_number, places, context)
+        result = await self._model.ask(messages, DayDraft)
+        return PlannedDay(
+            self._make_day(day_number, result.value.stops, context), calls=[result.record]
+        )
+
+    async def repair(
+        self, day_number: int, problems: list[Problem], context: PlanContext
+    ) -> PlannedDay:
+        """Plan a day again. Returns the old day if the new one only has fewer stops.
+
+        Raises ModelCallError if the model gives no usable answer.
+        """
+        old = context.days[day_number - 1]
+        save_money = any(problem.check == "budget" for problem in problems)
+        places = self._picker.pick(day_number, context, free_first=save_money)
+        if not places:
+            return PlannedDay(old, calls=[])
+
+        messages = self._writer.write_repair(day_number, places, problems, context)
+        result = await self._model.ask(messages, DayRepair)
+        new = self._make_day(day_number, result.value.stops, context)
+
+        # Otherwise deleting a stop would be the easiest way to pass the checks.
+        needed = min(len(old.stops), len(places))
+        return PlannedDay(new if len(new.stops) >= needed else old, calls=[result.record])
+
+    def _make_day(self, day_number: int, stops: list[Stop], context: PlanContext) -> DayPlan:
+        """Add the date, and drop places that were used before.
+
+        An invented place stays, so that the checks report it.
+        """
+        seen = {
+            stop.place_id
+            for number, day in enumerate(context.days, start=1)
+            for stop in day.stops
+            if number != day_number and not self._serves_food(stop, context)
+        }
+        kept: list[Stop] = []
+        for stop in sorted(stops, key=lambda stop: stop.start):
+            if stop.place_id not in seen:
+                seen.add(stop.place_id)
+                kept.append(stop)
+        return DayPlan(date=context.request.date_of(day_number), stops=kept)
+
+    def _serves_food(self, stop: Stop, context: PlanContext) -> bool:
+        place = context.places.get(stop.place_id)
+        return place is not None and place.serves_food

@@ -53,6 +53,18 @@ def test_wikidata_sights_come_first() -> None:
     assert names(PlaceRanker().pick_sights(places, BOX)) == ["famous", "unknown"]
 
 
+def test_beach_resorts_are_not_sights() -> None:
+    beach = make_sight("beach", kind="beach")
+    resort = make_sight("resort", kind="beach_resort", wikidata_id="Q1")
+    assert PlaceRanker().pick_sights([resort, beach], BOX) == [beach]
+
+
+def test_beach_resort_does_not_hide_the_beach_of_the_same_name() -> None:
+    beach = make_sight("beach", name="Vagator Beach", kind="beach")
+    resort = make_sight("resort", name="Vagator Beach", kind="beach_resort", opening_hours="24/7")
+    assert PlaceRanker().pick_sights([resort, beach], BOX) == [beach]
+
+
 def test_busy_area_does_not_fill_the_list() -> None:
     busy = [sight(f"busy{i}", (0.5, 0.5), f"Q{i}") for i in range(MAX_SIGHTS + 10)]
     quiet = sight("quiet", (2.5, 2.5), "Q999")

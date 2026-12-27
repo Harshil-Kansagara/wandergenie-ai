@@ -1,6 +1,7 @@
 import re
 from datetime import date, time
 
+from app.checks.cost_estimator import CostEstimator
 from app.checks.distance import straight_km
 from app.checks.opening_hours_reader import OpeningHoursReader
 from app.checks.plan_context import PlanContext
@@ -45,13 +46,15 @@ INTEREST_KINDS = {
 class PlacePicker:
     """Chooses the short list of places the model may use for one day. No model or network."""
 
-    def __init__(self, hours_reader: OpeningHoursReader) -> None:
+    def __init__(self, hours_reader: OpeningHoursReader, estimator: CostEstimator) -> None:
         self._hours_reader = hours_reader
+        self._estimator = estimator
 
-    def pick(self, day_number: int, context: PlanContext) -> list[Place]:
+    def pick(self, day_number: int, context: PlanContext, free_first: bool = False) -> list[Place]:
         """Return the sights, best first, and then the restaurants.
 
         If the day is already planned, its suitable places stay on the list, for a repair.
+        free_first: put sights without an entry fee before the others, to save money.
         """
         day = context.request.date_of(day_number)
         used: set[str] = set()
@@ -67,7 +70,7 @@ class PlacePicker:
         if middle is None:
             return restaurants[:MAX_RESTAURANTS]
         return [
-            *self._pick_sights(sights, middle, current, context),
+            *self._pick_sights(sights, middle, current, context, free_first),
             *self._pick_restaurants(restaurants, middle, current, used, context),
         ]
 
@@ -114,14 +117,20 @@ class PlacePicker:
         return max(planned or sights, key=rate, default=None)
 
     def _pick_sights(
-        self, sights: list[Place], middle: Place, current: set[str], context: PlanContext
+        self,
+        sights: list[Place],
+        middle: Place,
+        current: set[str],
+        context: PlanContext,
+        free_first: bool,
     ) -> list[Place]:
-        def rank(sight: Place) -> tuple[bool, bool, int, float]:
+        def rank(sight: Place) -> tuple[bool, bool, bool, int, float]:
             km = straight_km(middle, sight)
             is_far = km > NEAR_KM
             # Among far sights only the distance counts, because they are there to fill the list.
             score = 0 if is_far else -self._score(sight, context)
-            return sight.id not in current, is_far, score, km
+            costs_money = free_first and not self._estimator.is_free(sight, context)
+            return sight.id not in current, is_far, costs_money, score, km
 
         return sorted(sights, key=rank)[: MAX_SIGHTS[context.request.pace]]
 

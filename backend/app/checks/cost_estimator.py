@@ -42,6 +42,11 @@ class CostEstimator:
             return None
         return food + sum(self.day_cost(day, context) or 0 for day in context.days)
 
+    def is_free(self, place: Place, context: PlanContext) -> bool:
+        """Say if this kind of place usually has no entry fee. False if we have no prices."""
+        prices = self._prices(context)
+        return prices is not None and place.kind in prices.free_kinds
+
     def _prices(self, context: PlanContext) -> CountryCosts | None:
         country = context.location.country
         return self._costs.get(country) if country else None

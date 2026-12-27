@@ -11,6 +11,7 @@ MAX_SIGHTS = 60
 MAX_RESTAURANTS = 20
 GRID_SIZE = 3
 SAME_SIGHT_KM = 0.5
+NOT_SIGHTS = {"beach_resort"}  # Geoapify lists them as beaches, but many are hotels
 
 
 class PlaceRanker:
@@ -18,7 +19,8 @@ class PlaceRanker:
 
     def pick_sights(self, places: list[Place], box: BoundingBox) -> list[Place]:
         """Return up to MAX_SIGHTS places, with well-known ones (in Wikidata) first."""
-        places = self._without_same_sights(places)
+        sights = [place for place in places if place.kind not in NOT_SIGHTS]
+        places = self._without_same_sights(sights)
         known = [place for place in places if place.wikidata_id]
         others = [place for place in places if not place.wikidata_id]
         return self._spread_groups([known, others], box, MAX_SIGHTS)

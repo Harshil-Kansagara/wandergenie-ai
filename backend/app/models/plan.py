@@ -40,6 +40,17 @@ class DayPlan(BaseModel):
     stops: list[Stop]
 
 
+class DayDraft(BaseModel):
+    """The stops of one day."""
+
+    stops: list[Stop]
+
+
+# A type of its own, so that the call records show what repairs cost.
+class DayRepair(DayDraft):
+    """All the stops of the repaired day."""
+
+
 class Problem(BaseModel):
     """Something a check found."""
 

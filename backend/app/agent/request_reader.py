@@ -4,7 +4,7 @@ from datetime import date, timedelta
 
 from langchain_core.messages import BaseMessage, SystemMessage
 
-from app.agent.prompts import UNDERSTAND
+from app.agent.prompts import UNDERSTAND, write_date
 from app.llm.call_record import ModelResult
 from app.llm.structured_model import StructuredModel
 from app.models.trip import TripRequest
@@ -36,14 +36,11 @@ class RequestReader:
         weekend = next(day for day in coming_days if day.weekday() == SATURDAY)
         next_week = next(day for day in coming_days if day.weekday() == MONDAY)
         return UNDERSTAND.format(
-            today=self._write_date(today),
-            coming_days=", ".join(self._write_date(day) for day in coming_days),
-            weekend=self._write_date(weekend),
-            next_week=self._write_date(next_week),
+            today=write_date(today),
+            coming_days=", ".join(write_date(day) for day in coming_days),
+            weekend=write_date(weekend),
+            next_week=write_date(next_week),
         )
-
-    def _write_date(self, day: date) -> str:
-        return f"{day:%A} {day.day} {day:%B %Y}"
 
     def _merge(self, earlier: TripRequest, new: TripRequest) -> TripRequest:
         """Code does this and not the model, because it could forget a detail."""

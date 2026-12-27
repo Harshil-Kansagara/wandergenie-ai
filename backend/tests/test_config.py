@@ -29,3 +29,24 @@ def test_settings_for_later_steps_are_allowed_in_env_file(
     env_file = tmp_path / ".env"
     env_file.write_text(f"DATABASE_URL={DATABASE_URL}\nGROQ_API_KEY=\n", encoding="utf-8")
     assert Settings(_env_file=env_file).database_url.get_secret_value() == DATABASE_URL
+
+
+@pytest.mark.parametrize(
+    ("lines", "field"),
+    [
+        # Pydantic would show every other setting when one is missing.
+        ("GROQ_API_KEY=not-a-key", "database_url"),
+        (f"DATABASE_URL={DATABASE_URL}\nPORT=not-a-key", "port"),
+    ],
+)
+def test_error_names_the_setting_but_shows_no_value(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, lines: str, field: str
+) -> None:
+    for name in ("DATABASE_URL", "GROQ_API_KEY", "PORT"):
+        monkeypatch.delenv(name, raising=False)
+    env_file = tmp_path / ".env"
+    env_file.write_text(lines, encoding="utf-8")
+    with pytest.raises(ValidationError) as caught:
+        Settings(_env_file=env_file)
+    assert field in str(caught.value)
+    assert "not-a-key" not in str(caught.value)

@@ -1,7 +1,7 @@
 import json
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 # OpenAI documents the keywords it accepts, and rejects a schema with any other. These two are not
 # on its list. Pydantic still checks the original type.
@@ -77,3 +77,12 @@ def parse_answer[T: BaseModel](text: str, answer_type: type[T]) -> T:
             if value is not None or name not in fields or fields[name].is_required()
         }
     return answer_type.model_validate_json(json.dumps(data))
+
+
+def describe_problems(error: ValidationError) -> str:
+    """Return one line for each problem. Shorter than Pydantic's own text, to save tokens."""
+    lines = []
+    for problem in error.errors(include_url=False, include_input=False):
+        path = ".".join(str(part) for part in problem["loc"]) or "answer"
+        lines.append(f"- {path}: {problem['msg']}")
+    return "\n".join(lines)

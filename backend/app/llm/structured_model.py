@@ -5,7 +5,7 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from pydantic import BaseModel, ValidationError
 
 from app.enums.failure_reason import FailureReason
-from app.llm.answer_schema import parse_answer
+from app.llm.answer_schema import describe_problems, parse_answer
 from app.llm.call_record import CallRecord, ModelResult
 from app.llm.errors import ModelCallError
 from app.llm.model_client import ModelClient
@@ -68,13 +68,19 @@ class StructuredModel:
             if answer.cut_off:  # bad even if it fits the type, because the end is missing
                 reason = FailureReason.CUT_OFF
                 correction = "Your answer was too long and was cut off. Give a shorter one."
+            elif not answer.text.strip():
+                reason = FailureReason.INVALID_ANSWER
+                correction = "Your answer was empty. Answer in the required format."
             else:
                 try:
                     return parse_answer(answer.text, answer_type)
                 except ValidationError as error:
                     reason = FailureReason.INVALID_ANSWER
-                    correction = f"Your answer does not fit the required format. Fix this: {error}"
-            conversation += [AIMessage(answer.text), HumanMessage(correction)]
+                    problems = describe_problems(error)
+                    correction = f"Your answer does not fit the required format:\n{problems}"
+                    # Only here, because the other two have nothing the model could correct.
+                    conversation.append(AIMessage(answer.text))
+            conversation.append(HumanMessage(correction))
 
         # Raised here and not in the except block, because Pydantic's error contains the answer and
         # would be part of the traceback.

@@ -3,7 +3,7 @@ import logging
 from dataclasses import replace
 
 import pytest
-from langchain_core.messages import BaseMessage, SystemMessage
+from langchain_core.messages import AIMessage, BaseMessage, SystemMessage
 
 from app.enums.failure_reason import FailureReason
 from app.llm.answer_schema import parse_answer
@@ -113,6 +113,21 @@ def test_valid_second_answer_is_used() -> None:
     assert (bad_answer.type, bad_answer.text) == ("ai", WRONG_TIMES)
     assert correction.type == "human"
     assert "end time must be after start time" in correction.text
+    assert "stops.0" in correction.text  # where the mistake is
+    assert "errors.pydantic.dev" not in correction.text
+
+
+@pytest.mark.parametrize(
+    "useless",
+    [make_answer(VALID, finish_reason="length"), make_answer(""), make_answer(" \n")],
+    ids=["cut off", "empty", "only spaces"],
+)
+def test_useless_answer_is_not_sent_back(useless: AIMessage) -> None:
+    model = make_model(useless, VALID)
+    assert ask(model).record.answers == 2
+    question, correction = model.requests[1]
+    assert question == QUESTION
+    assert correction.type == "human"
 
 
 def test_two_bad_answers_are_the_limit() -> None:

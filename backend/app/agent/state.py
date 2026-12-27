@@ -1,0 +1,38 @@
+import operator
+from typing import Annotated, TypedDict
+
+from langchain_core.messages import BaseMessage
+from langgraph.graph import add_messages
+
+from app.llm.call_record import CallRecord
+from app.models.daily_weather import DailyWeather
+from app.models.location import Location
+from app.models.place import Place
+from app.models.plan import DayPlan, Problem
+from app.models.trip import TripRequest
+
+
+class TripState(TypedDict):
+    """Everything the graph knows about one trip. LangGraph saves it after every step.
+
+    A node returns only the fields it changes. A new value replaces the old one, except in
+    conversation and calls, where new items are added to the end.
+    """
+
+    conversation: Annotated[list[BaseMessage], add_messages]
+    question: str | None
+    request: TripRequest
+    location: Location | None
+
+    places: dict[str, Place]
+    forecast: list[DailyWeather]
+
+    days: list[DayPlan]
+    problems: list[Problem]
+    first_errors: list[Problem] | None
+
+    repairs: int
+    last_repair_helped: bool | None
+
+    calls: Annotated[list[CallRecord], operator.add]
+    failure: str | None

@@ -130,8 +130,15 @@ def test_long_wait_stops_at_once(waits: list[float]) -> None:
     with pytest.raises(ModelCallError) as caught:
         send(make_model(status_error(429, "61")), record)
     assert caught.value.reason == FailureReason.RATE_LIMIT
+    assert caught.value.retry_after == 61
     assert record.requests == 1
     assert waits == []
+
+
+def test_retry_after_is_none_when_the_provider_gives_none(waits: list[float]) -> None:
+    with pytest.raises(ModelCallError) as caught:
+        send(make_model(status_error(429)))
+    assert caught.value.retry_after is None
 
 
 def test_time_spent_waiting_is_counted_apart() -> None:

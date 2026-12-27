@@ -19,5 +19,7 @@ class TripRequest(BaseModel):
     budget_inr: int | None = Field(default=None, gt=0)
     # None means not stated. An empty set means the group has no restrictions.
     diet: set[Diet] | None = None
+    # Any other food need, in a few words, such as "Jain" or "nut allergy". We cannot check it.
+    other_diet: str | None = None
     interests: list[str] = Field(default_factory=list)
     pace: Pace = Pace.NORMAL

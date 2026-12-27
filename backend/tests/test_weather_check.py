@@ -59,6 +59,11 @@ def test_outdoor_stop_is_a_warning_when_every_day_is_wet(other_day: float) -> No
     assert "Baga Beach" in problem.message
 
 
+def test_dry_day_that_is_not_planned_yet_counts() -> None:
+    [problem] = check([make_stop("beach")], rain=[WET, DRY])
+    assert problem.severity == "error"
+
+
 def test_day_without_a_forecast_does_not_count_as_a_dry_day() -> None:
     problems = check([make_stop("beach")], [], rain=[WET, None])
     [stop_problem] = [problem for problem in problems if problem.place_ids]

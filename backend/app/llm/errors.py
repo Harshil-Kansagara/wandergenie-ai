@@ -9,7 +9,15 @@ class ModelCallError(Exception):
     answer or part of the key.
     """
 
-    def __init__(self, message: str, reason: FailureReason, record: CallRecord) -> None:
+    def __init__(
+        self,
+        message: str,
+        reason: FailureReason,
+        record: CallRecord,
+        retry_after: float | None = None,
+    ) -> None:
+        """retry_after: the seconds the provider asked us to wait, if it did."""
         super().__init__(message)
         self.reason = reason
         self.record = record
+        self.retry_after = retry_after

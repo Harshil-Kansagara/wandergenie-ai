@@ -3,6 +3,7 @@ from typing import Any
 import pytest
 
 from app.checks.budget_check import BudgetCheck
+from app.checks.cost_estimator import CostEstimator
 from app.checks.country_costs import COSTS, CountryCosts
 from app.models.plan import Problem, Stop
 from tests.plan_data import GOA, make_context, make_place, make_stop
@@ -30,7 +31,7 @@ def check(*days: list[Stop], budget: int | None, travellers: int | None = 2) -> 
         budget_inr=budget,
         travellers=travellers,
     )
-    return BudgetCheck({"India": PRICES}).find_problems(context)
+    return BudgetCheck(CostEstimator({"India": PRICES})).find_problems(context)
 
 
 # How the result depends on the budget. Two people cost 200 for food and 100 for the museum.
@@ -148,7 +149,7 @@ def test_missing_information_is_one_warning(missing: dict[str, Any]) -> None:
 def test_country_without_costs_is_one_warning(country: str | None) -> None:
     location = GOA.model_copy(update={"country": country})
     context = make_context([], places=[], location=location, budget_inr=1, travellers=2)
-    [problem] = BudgetCheck({"India": PRICES}).find_problems(context)
+    [problem] = BudgetCheck(CostEstimator({"India": PRICES})).find_problems(context)
     assert problem.severity == "warning"
     assert problem.day is None
     assert "not checked" in problem.message

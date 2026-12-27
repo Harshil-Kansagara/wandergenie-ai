@@ -120,7 +120,7 @@ class GeoapifyPlaceSource(PlaceSource):
     async def find_places(self, location: Location, diet: set[Diet] | None = None) -> list[Place]:
         """Return the best sights, then the best restaurants."""
         found = await self._find("sights", location, SIGHT_CATEGORIES)
-        sights = [place for place in found if place.kind not in ("restaurant", "cafe")]
+        sights = [place for place in found if not place.serves_food]
         restaurants = await self._find_restaurants(location, diet)
         return self._ranker.pick_sights(sights, location.box) + restaurants
 

@@ -1,10 +1,12 @@
 from app.checks.budget_check import BudgetCheck
+from app.checks.cost_estimator import CostEstimator
 from app.checks.country_costs import CountryCosts
 from app.checks.diet_check import DietCheck
 from app.checks.known_places_check import KnownPlacesCheck
 from app.checks.opening_hours_check import OpeningHoursCheck
 from app.checks.opening_hours_reader import OpeningHoursReader
 from app.checks.plan_checker import PlanChecker
+from app.checks.stop_count_check import StopCountCheck
 from app.checks.travel_time_check import TravelTimeCheck
 from app.checks.weather_check import WeatherCheck
 from app.enums.diet import Diet
@@ -49,10 +51,11 @@ def test_all_checks_together_on_a_bad_plan() -> None:
     checker = PlanChecker(
         [
             KnownPlacesCheck(),
+            StopCountCheck(),
             DietCheck(),
             TravelTimeCheck(),
             WeatherCheck(),
-            BudgetCheck({"India": PRICES}),
+            BudgetCheck(CostEstimator({"India": PRICES})),
             OpeningHoursCheck(OpeningHoursReader()),
         ]
     )
@@ -64,6 +67,18 @@ def test_all_checks_together_on_a_bad_plan() -> None:
             message="node/99 is not in the list of places. Choose a place from the list instead.",
             severity="error",
             place_ids=["node/99"],
+        ),
+        Problem(
+            day=1,
+            check="stop_count",
+            message="This day has only 3 stops, because there are too few suitable places.",
+            severity="warning",
+        ),
+        Problem(
+            day=2,
+            check="stop_count",
+            message="This day has only 2 stops, because there are too few suitable places.",
+            severity="warning",
         ),
         Problem(
             day=1,

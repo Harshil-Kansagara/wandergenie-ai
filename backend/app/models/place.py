@@ -21,3 +21,7 @@ class Place(BaseModel):
 
     # Set for well-known places, so PlaceRanker can put them first.
     wikidata_id: str | None = None
+
+    @property
+    def serves_food(self) -> bool:
+        return self.kind in ("restaurant", "cafe")

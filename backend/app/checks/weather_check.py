@@ -2,9 +2,8 @@ from typing import ClassVar
 
 from app.checks.plan_check import PlanCheck
 from app.checks.plan_context import PlanContext
+from app.checks.rain import has_dry_day, is_wet
 from app.models.plan import Problem
-
-WET_DAY_MM = 20  # rain in one day, or more
 
 
 class WeatherCheck(PlanCheck):
@@ -17,19 +16,14 @@ class WeatherCheck(PlanCheck):
         """Return an error for an outdoor stop that could move to a drier day, or a warning."""
         problems: list[Problem] = []
         missing_days: list[str] = []
-        has_dry_day = False
+        # Of the whole trip, because the days are drafted one at a time.
+        can_move = has_dry_day(context.weather.values())
 
         for day_number, day in enumerate(context.days, start=1):
             weather = context.weather.get(day.date)
             if weather is None:
                 missing_days.append(str(day_number))
-            elif weather.rain_mm < WET_DAY_MM:
-                has_dry_day = True
-
-        for day_number, day in enumerate(context.days, start=1):
-            weather = context.weather.get(day.date)
-            # A day without a forecast is not wet or dry. It gets its own warning below.
-            if weather is None or weather.rain_mm < WET_DAY_MM:
+            if not is_wet(weather):
                 continue
 
             for stop in day.stops:
@@ -43,7 +37,7 @@ class WeatherCheck(PlanCheck):
                         f"Heavy rain is forecast, and we do not know if {place.name} is indoors. "
                         "Check before you go."
                     )
-                elif has_dry_day:
+                elif can_move:
                     severity = "error"
                     message = (
                         f"{place.name} is outdoors, and heavy rain is forecast. "

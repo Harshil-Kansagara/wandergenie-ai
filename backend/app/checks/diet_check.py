@@ -15,10 +15,23 @@ class DietCheck(PlanCheck):
     def find_problems(self, context: PlanContext) -> list[Problem]:
         """Return an error if a place states "no" to a needed diet, or a warning if not stated."""
         problems: list[Problem] = []
-        diets = context.request.diet
+        diets, other_diet = context.request.diet, context.request.other_diet
 
-        # None means the user did not say.
-        if diets is None:
+        if other_diet:
+            problems.append(
+                Problem(
+                    day=None,
+                    check=self.name,
+                    message=(
+                        f"We could not check the restaurants for: {other_diet}. "
+                        "Ask each one before you go."
+                    ),
+                    severity="warning",
+                )
+            )
+
+        # None means the user did not say. The other diet is an answer too.
+        if diets is None and not other_diet:
             return [
                 Problem(
                     day=None,
@@ -38,7 +51,7 @@ class DietCheck(PlanCheck):
         for day_number, day in enumerate(context.days, start=1):
             for stop in day.stops:
                 place = context.places.get(stop.place_id)
-                if place is None or place.kind not in ("restaurant", "cafe"):
+                if place is None or not place.serves_food:
                     continue
 
                 unsupported = {diet for diet in diets if place.diet_options.get(diet) is False}

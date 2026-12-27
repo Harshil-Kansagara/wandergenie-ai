@@ -55,7 +55,7 @@ class ModelClient:
                 break
             wait = result.retry_after
             await self._wait(SECONDS_BEFORE_RETRY[number - 1] if wait is None else wait, record)
-        raise ModelCallError(result.message, result.reason, record)
+        raise ModelCallError(result.message, result.reason, record, result.retry_after)
 
     def _can_retry(self, failure: Failure) -> bool:
         if failure.reason == FailureReason.TIMEOUT and not self._profile.retries_timeouts:

@@ -11,6 +11,7 @@ from app.checks.cost_estimator import CostEstimator
 from app.checks.country_costs import COSTS
 from app.checks.opening_hours_reader import OpeningHoursReader
 from app.checks.plan_context import PlanContext
+from app.enums.diet import Diet
 from app.llm.errors import ModelCallError
 from app.llm.fake_chat_model import FakeChatModel
 from app.llm.structured_model import StructuredModel
@@ -92,6 +93,23 @@ def test_place_is_used_once_a_day() -> None:
 def test_sight_of_another_day_is_removed_but_a_restaurant_may_repeat() -> None:
     context = make_context([make_stop("s0"), make_stop("f0")], places=PLACES)
     assert ids(draft(answer("s0", "s1", "f0"), context, day=2)) == ["s1", "f0"]
+
+
+def test_reason_for_a_meal_comes_from_code() -> None:
+    """The model once wrote that a cafe suits vegetarians, and the map did not say so."""
+    context = make_context([], places=PLACES, diet={Diet.VEGETARIAN})
+    planned = draft(answer("s1", "f1"), context)
+    assert [stop.reason for stop in planned.day.stops] == [
+        "Quiet",
+        "Vegetarian: not stated, so ask before you go.",
+    ]
+
+
+def test_reason_for_a_meal_comes_from_code_after_a_repair_too() -> None:
+    assert [stop.reason for stop in repair(answer("s1", "f1"), "s0").day.stops] == [
+        "Quiet",
+        "A place to eat.",
+    ]
 
 
 def test_invented_place_stays_for_the_checks() -> None:

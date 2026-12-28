@@ -13,13 +13,12 @@ from app.agent.serializer import make_serializer
 from app.agent.state import TripState
 from app.agent.trip_agent import TripAgent
 from app.core.config import Settings
-from app.enums.diet import Diet
 from app.models.call_record import CallRecord
 from app.models.plan import DayPlan
 from app.models.trip import TripRequest
 from scripts import goa_sample, plan_trip
 from tests.helpers.agent_data import make_problem, make_state
-from tests.helpers.plan_data import START, make_place, make_stop
+from tests.helpers.plan_data import START, make_stop
 from tests.helpers.trip_data import TripWorld, understood
 
 
@@ -61,7 +60,8 @@ def test_whole_trip_with_a_repair(settings: Settings, capsys: pytest.CaptureFixt
         "no errors",
         "Day 1, Saturday",
         "21 to 32 °C, 0 mm of rain",
-        "Gratitude Cafe",
+        "Gratitude Cafe (restaurant)",
+        "Vegetarian: yes.",
         "Day 2, Sunday",
         "Please note:",
         "Estimated cost: about ₹",
@@ -139,40 +139,6 @@ def test_sample_starts_on_the_next_saturday(weekday: int) -> None:
     saturday = goa_sample.find_weekend(today)
     assert saturday.weekday() == goa_sample.SATURDAY
     assert 1 <= (saturday - today).days <= 7
-
-
-# The model's reason may be wrong about a diet, so the map data is shown next to each restaurant
-
-
-@pytest.mark.parametrize(
-    ("kind", "options", "diet", "label"),
-    [
-        ("cafe", {}, {Diet.VEGETARIAN}, "(cafe, vegetarian: not stated)"),
-        ("cafe", {Diet.VEGETARIAN: True}, {Diet.VEGETARIAN}, "(cafe, vegetarian: yes)"),
-        ("cafe", {Diet.VEGETARIAN: False}, {Diet.VEGETARIAN}, "(cafe, vegetarian: no)"),
-        (
-            "cafe",
-            {Diet.HALAL: True},
-            {Diet.HALAL, Diet.GLUTEN_FREE},
-            "(cafe, gluten free: not stated, halal: yes)",
-        ),
-        ("cafe", {Diet.VEGAN: True}, {Diet.HALAL}, "(cafe, halal: not stated)"),
-        ("cafe", {Diet.VEGAN: True}, set(), "(cafe)"),
-        ("cafe", {}, None, "(cafe)"),
-        ("city_gate", {}, {Diet.VEGETARIAN}, "(city gate)"),
-    ],
-)
-def test_diet_is_shown_next_to_each_restaurant(
-    kind: str, options: dict[Diet, bool], diet: set[Diet] | None, label: str
-) -> None:
-    place = make_place("node/1", kind=kind, diet_options=options)
-    state = make_state(
-        request=TripRequest(start_date=START, days=1, diet=diet),
-        location=goa_sample.GOA,
-        places={place.id: place},
-        days=[DayPlan(date=START, stops=[make_stop(place.id)])],
-    )
-    assert f"{place.name} {label}\n" in plan_trip.write_plan(state)
 
 
 # What is shown when something went wrong

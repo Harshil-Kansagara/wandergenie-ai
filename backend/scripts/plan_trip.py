@@ -50,9 +50,7 @@ from app.llm.model_client import ModelClient
 from app.llm.structured_model import StructuredModel
 from app.models.conversation import DetailsReply, PlaceReply
 from app.models.daily_weather import DailyWeather
-from app.models.place import Place
 from app.models.plan import Problem
-from app.models.trip import TripRequest
 from app.travel.place_mapper import PlaceMapper
 from app.travel.place_ranker import PlaceRanker
 from app.travel.place_source import GeoapifyPlaceSource, InMemoryPlaceSource, PlaceSource
@@ -156,19 +154,6 @@ def write_weather(weather: DailyWeather | None) -> str:
     )
 
 
-def write_place(place: Place, request: TripRequest) -> str:
-    """Return the name and kind, and for a restaurant what the map says about the group's diet."""
-    notes = [place.kind.replace("_", " ")]
-    if place.serves_food:
-        # The model's reason can be wrong about this, so the user sees the data too.
-        answers = {True: "yes", False: "no", None: "not stated"}
-        notes += [
-            f"{diet.replace('_', ' ')}: {answers[place.diet_options.get(diet)]}"
-            for diet in sorted(request.diet or ())
-        ]
-    return f"{place.name} ({', '.join(notes)})"
-
-
 def write_trip_cost(state: TripState) -> str | None:
     """Return the estimate, or None if there is no plan or a price or the group size is unknown."""
     request, location = state["request"], state["location"]
@@ -202,7 +187,7 @@ def write_plan(state: TripState) -> str:
         lines.append(f"\nDay {number}, {write_date(day.date)} ({weather})")
         for stop in day.stops:
             place = state["places"].get(stop.place_id)
-            name = write_place(place, state["request"]) if place else "Unknown place"
+            name = f"{place.name} ({place.kind.replace('_', ' ')})" if place else "Unknown place"
             lines.append(
                 f"  {stop.start:%H:%M}-{stop.end:%H:%M}  {name}\n               {stop.reason}"
             )

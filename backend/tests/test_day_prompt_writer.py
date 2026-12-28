@@ -104,10 +104,17 @@ def test_draft_and_repair_say_when_to_eat_and_be_outdoors() -> None:
         assert "other outdoor places by 18:00" in instructions
 
 
-def test_draft_and_repair_do_not_let_the_model_guess_a_diet() -> None:
+def test_draft_and_repair_prefer_restaurants_that_suit_the_diet() -> None:
     for instructions in (draft([FORT])[0], write_repair(problem())[0]):
         assert "choose restaurants whose notes say yes to the group's diet" in instructions
-        assert "Never say that a restaurant suits a diet unless its notes say so" in instructions
+        assert "The reason for a restaurant or cafe is not shown" in instructions
+
+
+def test_draft_and_repair_ask_for_a_short_route_and_simple_times() -> None:
+    for instructions in (draft([FORT])[0], write_repair(problem())[0]):
+        assert "does not go back and forth" in instructions
+        assert "dinner near the last sight" in instructions
+        assert ":00, :15, :30 or :45" in instructions
 
 
 def test_model_is_not_asked_for_more_stops_than_there_are_places() -> None:

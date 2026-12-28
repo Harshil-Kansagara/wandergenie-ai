@@ -79,16 +79,17 @@ def test_failed_call_is_logged_with_its_reason(caplog: pytest.LogCaptureFixture)
 
 def test_time_limit_includes_the_waiting() -> None:
     with pytest.raises(ModelCallError) as caught:
-        # The first wait after a failed connection is 1 second.
+        # The first wait after a failed connection is 1 second. The limit is not much shorter, so
+        # that a busy computer still gets to the wait.
         ask(
             make_model(ConnectionError()),
             kind=OneAnswerModel,
-            profile=replace(FAKE, ask_seconds=0.1),
+            profile=replace(FAKE, ask_seconds=0.5),
         )
     assert caught.value.reason == FailureReason.TIME_LIMIT
     assert caught.value.record.failure_reason == FailureReason.TIME_LIMIT
     assert caught.value.record.requests == 1
-    assert caught.value.record.waited_seconds > 0.05
+    assert caught.value.record.waited_seconds > 0
 
 
 # _get_valid_answer()

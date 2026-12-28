@@ -1,6 +1,7 @@
 """The script with MODEL=fake: a whole trip without a key or network."""
 
 import asyncio
+import logging
 from datetime import timedelta
 from typing import Any, NoReturn
 
@@ -203,3 +204,36 @@ def test_missing_key_gives_a_short_error(settings: Settings) -> None:
     real_model = settings.model_copy(update={"model": "groq:openai/gpt-oss-120b"})
     with pytest.raises(SystemExit, match="GROQ_API_KEY"):
         run(real_model)
+
+
+# The --debug option
+
+
+@pytest.mark.parametrize(
+    ("arguments", "words", "debug"),
+    [
+        (["2 days in Goa"], "2 days in Goa", False),
+        (["--debug", "2 days", "in Goa"], "2 days in Goa", True),
+        (["2 days in Goa", "--debug"], "2 days in Goa", True),
+        (["--debug"], plan_trip.REQUEST, True),
+        ([], plan_trip.REQUEST, False),
+    ],
+)
+def test_debug_is_an_option_and_not_part_of_the_trip(
+    arguments: list[str], words: str, debug: bool
+) -> None:
+    assert plan_trip.read_arguments(arguments) == (words, debug)
+
+
+@pytest.mark.parametrize(("debug", "ours"), [(True, logging.DEBUG), (False, logging.WARNING)])
+def test_debug_is_only_for_our_own_code(debug: bool, ours: int) -> None:
+    root, app = logging.getLogger(), logging.getLogger("app")
+    before = root.level, app.level
+    try:
+        plan_trip.set_log_levels(debug)
+        assert logging.getLogger("app.agent.trip_graph").getEffectiveLevel() == ours
+        # Other libraries can write whole prompts at DEBUG.
+        assert logging.getLogger("langchain").getEffectiveLevel() == logging.WARNING
+    finally:
+        root.setLevel(before[0])
+        app.setLevel(before[1])

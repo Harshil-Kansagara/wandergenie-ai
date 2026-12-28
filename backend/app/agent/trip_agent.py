@@ -1,5 +1,7 @@
+import logging
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
+from time import monotonic
 from typing import Any
 from uuid import uuid4
 
@@ -12,6 +14,8 @@ from app.agent.state import TripState
 from app.agent.trip_graph import TripGraph
 from app.models.conversation import DetailsReply, PlaceReply, Question
 from app.models.trip import TripRequest
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -123,6 +127,7 @@ class TripAgent:
             }
         }
 
+        started = monotonic()
         async for part in self._graph.astream(
             input,
             config=config,
@@ -133,8 +138,15 @@ class TripAgent:
                 if node == "__interrupt__":
                     continue
 
+                self._log_step(trip_id, node, monotonic() - started)
                 yield TripStep(
                     trip_id=trip_id,
                     node=node,
                     changes=changes or {},
                 )
+                started = monotonic()  # the caller may have been slow with the last step
+
+    def _log_step(self, trip_id: str, node: str, seconds: float) -> None:
+        # Only the start of the ID, because the whole ID is enough to open the trip.
+        fields = {"trip": trip_id[:8], "node": node, "seconds": round(seconds, 1)}
+        logger.info("Step done", extra={"fields": fields})

@@ -1,3 +1,4 @@
+import logging
 from typing import Any, Literal
 
 from langchain_core.messages import AIMessage, HumanMessage
@@ -22,9 +23,12 @@ from app.checks.plan_checker import PlanChecker
 from app.checks.plan_context import PlanContext
 from app.llm.errors import ModelCallError
 from app.models.conversation import DetailsReply, PlaceReply, Question
+from app.models.plan import Problem
 from app.travel.errors import TravelDataError
 from app.travel.place_source import PlaceSource
 from app.travel.weather_source import WeatherSource, pick_days
+
+logger = logging.getLogger(__name__)
 
 
 class TripGraph:
@@ -252,7 +256,7 @@ class TripGraph:
             )
             forecast = [weather for weather in forecast_by_date.values() if weather is not None]
         except TravelDataError:
-            # Planning can continue without a forecast.
+            logger.warning("No forecast, so the trip is planned without it")
             forecast = []
 
         return {
@@ -284,6 +288,7 @@ class TripGraph:
     async def _check(self, state: TripState) -> dict[str, Any]:
         """Run the checks. The errors of the first run, without warnings, go in first_errors."""
         problems = self._checker.check(self._make_context(state))
+        self._log_check(problems)
 
         updates: dict[str, Any] = {
             "problems": problems,
@@ -315,6 +320,15 @@ class TripGraph:
             "calls": result.calls,
             "failure": result.failure,
         }
+
+    def _log_check(self, problems: list[Problem]) -> None:
+        failed = [problem.check for problem in problems if problem.severity == "error"]
+        fields = {
+            "errors": len(failed),
+            "warnings": len(problems) - len(failed),
+            "failed": ",".join(sorted(set(failed))) or "none",
+        }
+        logger.info("Plan checked", extra={"fields": fields})
 
     def _make_context(self, state: TripState) -> PlanContext:
         """Turn the state into what the planner and the checks need. See pick_days."""

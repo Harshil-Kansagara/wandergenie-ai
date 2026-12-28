@@ -2,6 +2,8 @@
 
 Run from backend/: uv run python -m scripts.plan_trip "A weekend in Jaipur for 2, we like history"
 
+Add --debug to see the logs of our own code too.
+
 With MODEL=fake it always plans the same weekend in Goa, without a key or network.
 """
 
@@ -288,13 +290,27 @@ async def run(settings: Settings, words: str, ask: Ask) -> None:
         print(WEATHER_CREDITS)
 
 
+def read_arguments(arguments: list[str]) -> tuple[str, bool]:
+    """Return the words about the trip, and if --debug is on."""
+    words = " ".join(argument for argument in arguments if argument != "--debug")
+    return words or REQUEST, "--debug" in arguments
+
+
+def set_log_levels(debug: bool) -> None:
+    """Show only warnings, because the steps already say what happens."""
+    logging.getLogger().setLevel(logging.WARNING)
+    # Only our own code, because other libraries can write whole prompts at DEBUG.
+    logging.getLogger("app").setLevel(logging.DEBUG if debug else logging.NOTSET)
+
+
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")  # place names can be in any script
     settings = get_settings()
     LoggingConfigurator(settings).configure()
-    logging.getLogger().setLevel(logging.WARNING)  # the steps already say what happens
+    words, debug = read_arguments(sys.argv[1:])
+    set_log_levels(debug)
     try:
-        asyncio.run(run(settings, " ".join(sys.argv[1:]) or REQUEST, ask=input))
+        asyncio.run(run(settings, words, ask=input))
     except (KeyboardInterrupt, EOFError):
         sys.exit("\nStopped. The trip was not saved.")
 

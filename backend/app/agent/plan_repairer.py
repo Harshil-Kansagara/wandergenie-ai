@@ -1,3 +1,4 @@
+import logging
 from dataclasses import dataclass, replace
 
 from app.agent.day_planner import DayPlanner
@@ -7,6 +8,8 @@ from app.checks.plan_context import PlanContext
 from app.llm.errors import ModelCallError
 from app.models.call_record import CallRecord
 from app.models.plan import DayPlan, Problem
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -48,7 +51,9 @@ class PlanRepairer:
             days = list(context.days)
             days[day_number - 1] = planned.day
             candidate = replace(context, days=days)
-            if self._is_better(candidate, context):
+            is_better = self._is_better(candidate, context)
+            self._log(day_number, context, candidate, is_better)
+            if is_better:
                 context = candidate
                 helped = True
         return RepairRound(context.days, helped, calls)
@@ -78,6 +83,15 @@ class PlanRepairer:
         if "budget" in new_errors and "budget" in old_errors:
             return (self._estimator.total(new) or 0) < (self._estimator.total(old) or 0)
         return False
+
+    def _log(self, day_number: int, old: PlanContext, new: PlanContext, kept: bool) -> None:
+        fields = {
+            "day": day_number,
+            "errors_before": len(self._find_errors(old)),  # in the whole plan
+            "errors_after": len(self._find_errors(new)),
+            "kept": kept,
+        }
+        logger.debug("Day repaired", extra={"fields": fields})
 
     def _find_errors(self, context: PlanContext) -> list[str]:
         """Return the name of the check for each error."""

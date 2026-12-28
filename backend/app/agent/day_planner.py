@@ -1,3 +1,4 @@
+import logging
 from dataclasses import dataclass
 
 from app.agent.day_prompt_writer import DayPromptWriter
@@ -5,7 +6,10 @@ from app.agent.place_picker import PlacePicker
 from app.checks.plan_context import PlanContext
 from app.llm.structured_model import StructuredModel
 from app.models.call_record import CallRecord
+from app.models.place import Place
 from app.models.plan import DayDraft, DayPlan, DayRepair, Problem, Stop
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -37,9 +41,9 @@ class DayPlanner:
 
         messages = self._writer.write_draft(day_number, places, context)
         result = await self._model.ask(messages, DayDraft)
-        return PlannedDay(
-            self._make_day(day_number, result.value.stops, context), calls=[result.record]
-        )
+        day = self._make_day(day_number, result.value.stops, context)
+        self._log("draft", day_number, places, result.value, day)
+        return PlannedDay(day, calls=[result.record])
 
     async def repair(
         self, day_number: int, problems: list[Problem], context: PlanContext
@@ -57,6 +61,7 @@ class DayPlanner:
         messages = self._writer.write_repair(day_number, places, problems, context)
         result = await self._model.ask(messages, DayRepair)
         new = self._make_day(day_number, result.value.stops, context)
+        self._log("repair", day_number, places, result.value, new)
 
         # Otherwise deleting a stop would be the easiest way to pass the checks.
         needed = min(len(old.stops), len(places))
@@ -79,6 +84,19 @@ class DayPlanner:
                 seen.add(stop.place_id)
                 kept.append(stop)
         return DayPlan(date=context.request.date_of(day_number), stops=kept)
+
+    def _log(
+        self, task: str, day_number: int, places: list[Place], answer: DayDraft, day: DayPlan
+    ) -> None:
+        """Show if a short day comes from the model, or from the stops we dropped."""
+        fields = {
+            "task": task,
+            "day": day_number,
+            "offered": len(places),
+            "answered": len(answer.stops),
+            "kept": len(day.stops),
+        }
+        logger.debug("Day planned", extra={"fields": fields})
 
     def _serves_food(self, stop: Stop, context: PlanContext) -> bool:
         place = context.places.get(stop.place_id)

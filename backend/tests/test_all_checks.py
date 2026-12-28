@@ -75,9 +75,21 @@ def test_all_checks_together_on_a_bad_plan() -> None:
             severity="warning",
         ),
         Problem(
+            day=1,
+            check="stop_count",
+            message="Places to eat on this day: 0, because there are too few suitable restaurants.",
+            severity="warning",
+        ),
+        Problem(
             day=2,
             check="stop_count",
             message="This day has only 2 stops, because there are too few suitable places.",
+            severity="warning",
+        ),
+        Problem(
+            day=2,
+            check="stop_count",
+            message="Places to eat on this day: 0, because there are too few suitable restaurants.",
             severity="warning",
         ),
         Problem(

@@ -6,6 +6,7 @@ from app.checks.distance import straight_km
 from app.checks.opening_hours_reader import OpeningHoursReader
 from app.checks.plan_context import PlanContext
 from app.checks.rain import has_dry_day, is_wet
+from app.checks.stop_count_check import MEALS
 from app.enums.pace import Pace
 from app.models.place import Place
 
@@ -13,7 +14,6 @@ from app.models.place import Place
 MAX_SIGHTS = {Pace.RELAXED: 8, Pace.NORMAL: 10, Pace.PACKED: 12}
 MAX_RESTAURANTS = 5
 NEAR_KM = 10  # in a straight line
-MEALS = 2
 
 # The day has visits from 09:00 to 21:00. Half hours, so that a short opening is not missed.
 HALF_HOURS = [

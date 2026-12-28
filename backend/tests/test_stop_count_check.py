@@ -7,7 +7,7 @@ from app.enums.pace import Pace
 from app.models.daily_weather import DailyWeather
 from app.models.place import Place
 from app.models.plan import Problem, Stop
-from tests.plan_data import make_context, make_place, make_stop, make_weather
+from tests.helpers.plan_data import make_context, make_place, make_stop, make_weather
 
 SIGHTS = [make_place(f"sight{number}") for number in range(1, 9)]
 RESTAURANTS = [make_place(f"food{number}", kind="restaurant") for number in range(1, 6)]

@@ -3,7 +3,7 @@ from datetime import date, time
 from app.checks.opening_hours_check import OpeningHoursCheck
 from app.checks.opening_hours_reader import HoursStatus, OpeningHoursReader
 from app.models.place import Place
-from tests.plan_data import START, make_context, make_place, make_stop
+from tests.helpers.plan_data import START, make_context, make_place, make_stop
 
 MUSEUM = make_place("museum", name="Goa State Museum", opening_hours="09:00-17:00")
 FORT = make_place("fort", name="Aguada Fort")

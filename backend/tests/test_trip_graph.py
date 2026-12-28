@@ -13,7 +13,8 @@ from app.agent.state import TripState
 from app.enums.diet import Diet
 from app.models.conversation import DetailsReply, PlaceReply, Question
 from app.models.daily_weather import DailyWeather
-from tests.agent_data import make_state
+from tests.helpers.agent_data import make_state
+from tests.helpers.plan_data import GOA
 from tests.helpers.trip_data import (
     BROKEN,
     CONFIRM,
@@ -26,7 +27,6 @@ from tests.helpers.trip_data import (
     stop_ids,
     understood,
 )
-from tests.plan_data import GOA
 
 CONFIG = {"configurable": {"thread_id": "trip"}}
 

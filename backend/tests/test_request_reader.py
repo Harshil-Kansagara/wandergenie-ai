@@ -14,7 +14,7 @@ from app.llm.errors import ModelCallError
 from app.llm.fake_chat_model import FakeChatModel
 from app.llm.structured_model import StructuredModel
 from app.models.trip import TripRequest
-from tests.llm_data import FAKE, make_client
+from tests.helpers.llm_data import FAKE, make_client
 
 TODAY = date(2027, 1, 4)  # a Monday
 WORDS = HumanMessage("3 days in Goa")

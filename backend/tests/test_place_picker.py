@@ -10,7 +10,7 @@ from app.enums.diet import Diet
 from app.enums.pace import Pace
 from app.models.place import Place
 from app.models.plan import Stop
-from tests.plan_data import make_context, make_place, make_stop, make_weather
+from tests.helpers.plan_data import make_context, make_place, make_stop, make_weather
 
 PICKER = PlacePicker(OpeningHoursReader(), CostEstimator(COSTS))
 WET, DRY = 35.0, 0.0

@@ -11,7 +11,7 @@ from app.agent.routing import (
     route_after_understand,
 )
 from app.models.trip import TripRequest
-from tests.agent_data import make_calls, make_problem, make_state
+from tests.helpers.agent_data import make_calls, make_problem, make_state
 
 ERROR = make_problem("error")
 WARNING = make_problem("warning")

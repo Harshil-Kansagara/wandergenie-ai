@@ -6,7 +6,7 @@ import pytest
 from app.agent.trip_questions import TripQuestions
 from app.enums.diet import Diet
 from app.models.trip import TripRequest
-from tests.plan_data import GOA
+from tests.helpers.plan_data import GOA
 
 TODAY = date(2027, 1, 4)
 QUESTIONS = TripQuestions(today=lambda: TODAY)

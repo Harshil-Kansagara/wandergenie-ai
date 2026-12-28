@@ -8,7 +8,8 @@ from app.agent.errors import TripNotFoundError, UnexpectedReplyError
 from app.agent.serializer import make_serializer
 from app.agent.trip_agent import SavedTrip, TripAgent, TripStep
 from app.models.conversation import DetailsReply, PlaceReply
-from tests.agent_data import make_state
+from tests.helpers.agent_data import make_state
+from tests.helpers.plan_data import GOA
 from tests.helpers.trip_data import (
     BROKEN,
     CONFIRM,
@@ -20,7 +21,6 @@ from tests.helpers.trip_data import (
     stop_ids,
     understood,
 )
-from tests.plan_data import GOA
 
 
 def make_agent(world: TripWorld, checkpointer: InMemorySaver | None = None) -> TripAgent:

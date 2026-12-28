@@ -6,7 +6,7 @@ from app.enums.diet import Diet
 from app.models.location import BoundingBox
 from app.models.place import Place
 from app.travel.place_ranker import MAX_RESTAURANTS, MAX_SIGHTS, PlaceRanker
-from tests.plan_data import make_place
+from tests.helpers.plan_data import make_place
 
 BOX = BoundingBox(west=0, south=0, east=3, north=3)
 VEGETARIAN = {Diet.VEGETARIAN}

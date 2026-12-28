@@ -9,7 +9,7 @@ from app.enums.diet import Diet
 from app.enums.pace import Pace
 from app.models.place import Place
 from app.models.plan import Problem
-from tests.plan_data import make_context, make_place, make_stop, make_weather
+from tests.helpers.plan_data import make_context, make_place, make_stop, make_weather
 
 WRITER = DayPromptWriter(CostEstimator(COSTS))
 FORT = make_place("node/1", name="Aguada Fort", kind="fort", opening_hours="Mo-Su 09:00-17:30")

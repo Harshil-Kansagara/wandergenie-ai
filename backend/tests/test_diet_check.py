@@ -4,7 +4,7 @@ from app.checks.diet_check import DietCheck
 from app.enums.diet import Diet
 from app.models.place import Place
 from app.models.plan import Problem
-from tests.plan_data import make_context, make_place, make_stop
+from tests.helpers.plan_data import make_context, make_place, make_stop
 
 VEG, HALAL = Diet.VEGETARIAN, Diet.HALAL
 

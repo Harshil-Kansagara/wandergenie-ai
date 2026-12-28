@@ -2,7 +2,7 @@ import pytest
 
 from app.checks.weather_check import WeatherCheck
 from app.models.plan import Problem, Stop
-from tests.plan_data import make_context, make_place, make_stop, make_weather
+from tests.helpers.plan_data import make_context, make_place, make_stop, make_weather
 
 BEACH = make_place("beach", name="Baga Beach", kind="beach", indoor=False)
 MUSEUM = make_place("museum", name="Goa State Museum", kind="museum", indoor=True)

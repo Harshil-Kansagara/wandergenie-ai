@@ -1,7 +1,7 @@
 import pytest
 
 from app.checks.rain import has_dry_day, is_wet
-from tests.plan_data import make_weather
+from tests.helpers.plan_data import make_weather
 
 WET, DRY = 35.0, 0.0
 

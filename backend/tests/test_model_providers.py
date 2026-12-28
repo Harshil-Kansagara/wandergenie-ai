@@ -19,7 +19,7 @@ from app.llm.errors import ModelCallError
 from app.llm.model_client import ModelAnswer, ModelClient
 from app.models.call_record import CallRecord
 from app.models.plan import DayPlan
-from tests.llm_data import QUESTION, VALID, make_record
+from tests.helpers.llm_data import QUESTION, VALID, make_record
 
 KEY = "sk-not-a-real-key"
 GROQ = "groq:openai/gpt-oss-120b"

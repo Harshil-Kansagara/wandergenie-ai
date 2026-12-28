@@ -4,7 +4,7 @@ from app.checks.plan_check import PlanCheck
 from app.checks.plan_checker import PlanChecker
 from app.checks.plan_context import PlanContext
 from app.models.plan import Problem
-from tests.plan_data import make_context
+from tests.helpers.plan_data import make_context
 
 CONTEXT = make_context([], places=[])
 

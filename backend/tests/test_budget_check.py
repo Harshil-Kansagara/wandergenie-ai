@@ -6,7 +6,7 @@ from app.checks.budget_check import BudgetCheck
 from app.checks.cost_estimator import CostEstimator
 from app.checks.country_costs import COSTS, CountryCosts
 from app.models.plan import Problem, Stop
-from tests.plan_data import GOA, make_context, make_place, make_stop
+from tests.helpers.plan_data import GOA, make_context, make_place, make_stop
 
 # Simple prices, so that a new price in the real table does not change these tests.
 PRICES = CountryCosts(

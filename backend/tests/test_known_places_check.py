@@ -1,5 +1,5 @@
 from app.checks.known_places_check import KnownPlacesCheck
-from tests.plan_data import make_context, make_place, make_stop
+from tests.helpers.plan_data import make_context, make_place, make_stop
 
 FORT = make_place("way/1", name="Aguada Fort")
 BEACH = make_place("node/2", name="Baga Beach")

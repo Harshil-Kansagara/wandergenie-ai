@@ -2,7 +2,7 @@ import pytest
 
 from app.checks.travel_time_check import TravelTimeCheck
 from app.models.plan import Problem, Stop
-from tests.plan_data import make_context, make_place, make_stop
+from tests.helpers.plan_data import make_context, make_place, make_stop
 
 FORT = make_place("fort", name="Aguada Fort", latitude=15.0)
 MUSEUM = make_place("museum", name="Goa State Museum", latitude=15.1)

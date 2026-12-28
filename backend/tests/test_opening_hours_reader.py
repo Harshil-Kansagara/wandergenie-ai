@@ -3,7 +3,7 @@ from datetime import date, time
 import pytest
 
 from app.checks.opening_hours_reader import OpeningHoursReader
-from tests.plan_data import make_place
+from tests.helpers.plan_data import make_place
 
 MONDAY = date(2027, 1, 4)
 FRIDAY, SATURDAY, SUNDAY = date(2027, 1, 8), date(2027, 1, 9), date(2027, 1, 10)

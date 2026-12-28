@@ -13,8 +13,8 @@ from app.enums.failure_reason import FailureReason
 from app.llm.errors import ModelCallError
 from app.models.call_record import CallRecord
 from app.models.plan import DayPlan, Problem
-from tests.agent_data import make_calls
-from tests.plan_data import make_context, make_place, make_stop
+from tests.helpers.agent_data import make_calls
+from tests.helpers.plan_data import make_context, make_place, make_stop
 
 PRICES = CountryCosts(
     food_per_person_day=100, car_per_km=10, entry=50, free_kinds=frozenset({"beach"})

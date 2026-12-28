@@ -11,7 +11,7 @@ from app.checks.travel_time_check import TravelTimeCheck
 from app.checks.weather_check import WeatherCheck
 from app.enums.diet import Diet
 from app.models.plan import Problem
-from tests.plan_data import make_context, make_place, make_stop, make_weather
+from tests.helpers.plan_data import make_context, make_place, make_stop, make_weather
 
 PRICES = CountryCosts(
     food_per_person_day=100, car_per_km=10, entry=50, free_kinds=frozenset({"beach", "restaurant"})

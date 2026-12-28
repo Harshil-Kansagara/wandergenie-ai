@@ -15,8 +15,8 @@ from app.llm.errors import ModelCallError
 from app.llm.fake_chat_model import FakeChatModel
 from app.llm.structured_model import StructuredModel
 from app.models.plan import Problem
-from tests.llm_data import FAKE, make_client
-from tests.plan_data import START, make_context, make_place, make_stop
+from tests.helpers.llm_data import FAKE, make_client
+from tests.helpers.plan_data import START, make_context, make_place, make_stop
 
 SIGHTS = [make_place(f"s{number}") for number in range(6)]
 FOODS = [make_place(f"f{number}", kind="restaurant") for number in range(3)]

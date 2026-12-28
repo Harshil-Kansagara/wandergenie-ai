@@ -2,7 +2,7 @@ import pytest
 
 from app.enums.failure_reason import FailureReason
 from app.llm.errors import ModelCallError
-from tests.llm_data import make_record
+from tests.helpers.llm_data import make_record
 
 
 @pytest.mark.parametrize(

@@ -1,7 +1,7 @@
 import pytest
 
 from app.checks.distance import road_km, travel_minutes
-from tests.plan_data import make_place
+from tests.helpers.plan_data import make_place
 
 
 def test_same_place_is_no_distance() -> None:

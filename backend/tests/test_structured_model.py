@@ -14,7 +14,7 @@ from app.llm.model_result import ModelResult
 from app.llm.structured_model import StructuredModel
 from app.models.call_record import CallRecord
 from app.models.plan import DayPlan
-from tests.llm_data import (
+from tests.helpers.llm_data import (
     FAKE,
     QUESTION,
     VALID,

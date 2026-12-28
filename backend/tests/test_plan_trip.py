@@ -13,8 +13,8 @@ from app.models.call_record import CallRecord
 from app.models.plan import DayPlan
 from app.models.trip import TripRequest
 from scripts import goa_sample, plan_trip
-from tests.agent_data import make_problem, make_state
-from tests.plan_data import START, make_place, make_stop
+from tests.helpers.agent_data import make_problem, make_state
+from tests.helpers.plan_data import START, make_place, make_stop
 
 
 @pytest.fixture(autouse=True)

@@ -13,8 +13,8 @@ from app.models.conversation import DetailsReply, PlaceReply, Question
 from app.models.health_status import HealthStatus
 from app.models.plan import DayPlan
 from app.models.trip import TripRequest
-from tests.agent_data import make_problem, make_state
-from tests.plan_data import GOA, START, make_place, make_stop, make_weather
+from tests.helpers.agent_data import make_problem, make_state
+from tests.helpers.plan_data import GOA, START, make_place, make_stop, make_weather
 
 
 def save_and_load[T](value: T) -> T:

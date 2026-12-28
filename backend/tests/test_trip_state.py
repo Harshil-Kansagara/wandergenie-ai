@@ -6,7 +6,7 @@ from langgraph.graph import END, START, StateGraph
 
 from app.agent.state import TripState
 from app.models.daily_weather import DailyWeather
-from tests.agent_data import make_calls, make_problem, make_state
+from tests.helpers.agent_data import make_calls, make_problem, make_state
 
 
 def run_one_node(start: TripState, update: dict[str, Any]) -> dict[str, Any]:

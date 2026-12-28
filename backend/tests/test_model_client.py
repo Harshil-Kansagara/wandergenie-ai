@@ -12,7 +12,15 @@ from app.llm.model_client import ModelAnswer
 from app.llm.model_profile import ModelProfile
 from app.models.call_record import CallRecord
 from app.models.plan import DayPlan
-from tests.llm_data import FAKE, QUESTION, VALID, make_answer, make_client, make_model, make_record
+from tests.helpers.llm_data import (
+    FAKE,
+    QUESTION,
+    VALID,
+    make_answer,
+    make_client,
+    make_model,
+    make_record,
+)
 
 
 @pytest.fixture

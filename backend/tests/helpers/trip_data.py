@@ -30,8 +30,8 @@ from app.models.trip import TripRequest
 from app.travel.errors import TravelDataError
 from app.travel.place_source import InMemoryPlaceSource
 from app.travel.weather_source import InMemoryWeatherSource
-from tests.llm_data import FAKE, make_client
-from tests.plan_data import GOA, START, make_place, make_weather
+from tests.helpers.llm_data import FAKE, make_client
+from tests.helpers.plan_data import GOA, START, make_place, make_weather
 
 JAIPUR = GOA.model_copy(update={"name": "Jaipur", "full_name": "Jaipur, India", "place_id": "j"})
 EMPTY_TOWN = GOA.model_copy(update={"name": "Empty", "full_name": "Empty, India", "place_id": "e"})

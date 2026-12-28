@@ -3,7 +3,7 @@ import pytest
 from app.checks.cost_estimator import CostEstimator
 from app.checks.country_costs import CountryCosts
 from app.checks.plan_context import PlanContext
-from tests.plan_data import GOA, make_context, make_place, make_stop
+from tests.helpers.plan_data import GOA, make_context, make_place, make_stop
 
 PRICES = CountryCosts(
     food_per_person_day=100, car_per_km=10, entry=50, free_kinds=frozenset({"beach"})

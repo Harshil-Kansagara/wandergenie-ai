@@ -105,6 +105,15 @@ def test_repair_that_only_removes_stops_is_not_used() -> None:
     assert len(planned.calls) == 1  # it is paid for all the same
 
 
+def test_invented_stop_of_the_old_day_may_be_removed() -> None:
+    """A real repair with one stop less was thrown away, because the old day had a wrong ID."""
+    assert ids(repair(answer("s1", "s2"), "s1", "s2", "node/99")) == ["s1", "s2"]
+
+
+def test_invented_stop_does_not_hide_a_removed_one() -> None:
+    assert ids(repair(answer("s1", "node/99"), "s1", "s2")) == ["s1", "s2"]
+
+
 def test_repeated_stop_does_not_hide_a_removed_one() -> None:
     assert ids(repair(answer("s2", "s2"), "s0", "s2")) == ["s0", "s2"]
 

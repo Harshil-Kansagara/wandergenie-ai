@@ -48,7 +48,7 @@ class DayPlanner:
     async def repair(
         self, day_number: int, problems: list[Problem], context: PlanContext
     ) -> PlannedDay:
-        """Plan a day again. Returns the old day if the new one only has fewer stops.
+        """Plan a day again. Returns the old day if the new one has fewer real stops.
 
         Raises ModelCallError if the model gives no usable answer.
         """
@@ -64,8 +64,9 @@ class DayPlanner:
         self._log("repair", day_number, places, result.value, new)
 
         # Otherwise deleting a stop would be the easiest way to pass the checks.
-        needed = min(len(old.stops), len(places))
-        return PlannedDay(new if len(new.stops) >= needed else old, calls=[result.record])
+        needed = min(self._count_real(old, context), len(places))
+        is_enough = self._count_real(new, context) >= needed
+        return PlannedDay(new if is_enough else old, calls=[result.record])
 
     def _make_day(self, day_number: int, stops: list[Stop], context: PlanContext) -> DayPlan:
         """Add the date, and drop places that were used before.
@@ -97,6 +98,10 @@ class DayPlanner:
             "kept": len(day.stops),
         }
         logger.debug("Day planned", extra={"fields": fields})
+
+    def _count_real(self, day: DayPlan, context: PlanContext) -> int:
+        """Leave out invented places, because removing one is a good repair."""
+        return sum(stop.place_id in context.places for stop in day.stops)
 
     def _serves_food(self, stop: Stop, context: PlanContext) -> bool:
         place = context.places.get(stop.place_id)

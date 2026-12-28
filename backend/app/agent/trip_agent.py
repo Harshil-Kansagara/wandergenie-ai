@@ -86,8 +86,10 @@ class TripAgent:
         if saved.question.kind == "details" and not isinstance(reply, DetailsReply):
             raise UnexpectedReplyError("Please answer the question about your trip.")
 
-        if saved.question.kind == "place" and not isinstance(reply, PlaceReply):
-            raise UnexpectedReplyError("Please confirm the place, or enter another one.")
+        # Text can correct anything, but a skip would not say if the place is right.
+        is_skip = isinstance(reply, DetailsReply) and reply.text is None
+        if saved.question.kind == "place" and is_skip:
+            raise UnexpectedReplyError("Please confirm the trip, or say what to change.")
 
         async for step in self._run(trip_id, Command(resume=reply)):
             yield step

@@ -244,16 +244,16 @@ def ask_user(trip: SavedTrip, ask: Ask) -> DetailsReply | PlaceReply:
         return DetailsReply(text=ask("Your answer, or Enter to skip: ").strip() or None)
 
     if trip.state["location"]:
-        typed = ask("Enter or yes to confirm, or type another place: ").strip()
+        typed = ask("Enter or yes to confirm, or type what to change: ").strip()
         if typed.casefold() in YES:
             return PlaceReply(new_destination=None)
         if typed.casefold() not in NO:
-            return PlaceReply(new_destination=typed)
+            return DetailsReply(text=typed)
 
-    # Never search for "yes": there is a real place with that name in Congo.
-    while (typed := ask("Another place: ").strip()).casefold() in YES | NO:
+    # "yes" and "no" say nothing about the change, so they are not worth a model call.
+    while (typed := ask("What should we change? ").strip()).casefold() in YES | NO:
         pass
-    return PlaceReply(new_destination=typed)
+    return DetailsReply(text=typed)
 
 
 async def plan_trip(agent: TripAgent, words: str, ask: Ask) -> TripState:

@@ -191,17 +191,30 @@ class TripGraph:
 
     async def _confirm(
         self, state: TripState
-    ) -> Command[Literal["confirm", "find_location", "get_travel_data"]]:
-        """Wait for a PlaceReply.
+    ) -> Command[Literal["understand", "confirm", "find_location", "get_travel_data"]]:
+        """Wait for a PlaceReply, or a DetailsReply that corrects anything.
 
+        Correction: add it to the conversation and understand again, which leads back here.
         New destination: put it in the request and find it.
         Confirmed: get the travel data, or ask again if there is no location to confirm.
         """
         question = state["question"]
         reply = interrupt(
             Question(kind="place", text=question),
-            response_schema=PlaceReply,
+            response_schema=DetailsReply | PlaceReply,
         )
+        if isinstance(reply, DetailsReply):
+            if reply.text is None:
+                return Command(goto="confirm")
+            return Command(
+                goto="understand",
+                update={
+                    "location": None,
+                    "question": None,
+                    "conversation": [AIMessage(question), HumanMessage(reply.text)],
+                },
+            )
+
         if reply.new_destination is not None:
             request = state["request"].model_copy(update={"destination": reply.new_destination})
 

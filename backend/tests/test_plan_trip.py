@@ -7,7 +7,11 @@ from typing import Any, NoReturn
 
 import httpx
 import pytest
+from langgraph.checkpoint.memory import InMemorySaver
 
+from app.agent.serializer import make_serializer
+from app.agent.state import TripState
+from app.agent.trip_agent import TripAgent
 from app.core.config import Settings
 from app.enums.diet import Diet
 from app.models.call_record import CallRecord
@@ -16,6 +20,7 @@ from app.models.trip import TripRequest
 from scripts import goa_sample, plan_trip
 from tests.helpers.agent_data import make_problem, make_state
 from tests.helpers.plan_data import START, make_place, make_stop
+from tests.helpers.trip_data import TripWorld, understood
 
 
 @pytest.fixture(autouse=True)
@@ -81,23 +86,48 @@ def test_enter_skips_the_question_and_confirms_the_place(
     assert "Requests: 4" in capsys.readouterr().out  # skipping costs no request
 
 
-def test_another_place_can_be_typed(settings: Settings, capsys: pytest.CaptureFixture[str]) -> None:
-    prompts = run(settings, "", "Atlantis", "Goa", "")
-    assert "yes" not in prompts[2]  # there is no place to confirm
+def plan_world(world: TripWorld, *typed: str) -> tuple[TripState, list[str]]:
+    """Plan in a small test world. Return the trip, and the questions the lines answered."""
+    lines, asked = list(typed), []
+
+    def ask(prompt: str) -> str:
+        asked.append(prompt)
+        return lines.pop(0)
+
+    agent = TripAgent(world.graph, InMemorySaver(serde=make_serializer()))
+    state = asyncio.run(plan_trip.plan_trip(agent, "2 days in Goa", ask))
+    assert lines == []
+    return state, asked
+
+
+def test_other_text_corrects_the_trip(capsys: pytest.CaptureFixture[str]) -> None:
+    world = TripWorld(understand=[understood(days=3), understood()])
+    state, _ = plan_world(world, "only 2 days", "")
+    assert [message.text for message in state["conversation"]][-1] == "only 2 days"
+    assert world.places.searched == ["Goa", "Goa"]  # never "only 2 days"
+    assert len(state["days"]) == 2
+    assert "Goa, India, 2 days" in capsys.readouterr().out
+
+
+def test_unknown_place_can_be_corrected(capsys: pytest.CaptureFixture[str]) -> None:
+    world = TripWorld(understand=[understood(destination="Gooa"), understood()])
+    state, prompts = plan_world(world, "I mean Goa", "")
+    assert "yes" not in prompts[0]  # there is no place to confirm
     assert "was not found" in capsys.readouterr().out
+    assert len(state["days"]) == 2
 
 
 @pytest.mark.parametrize("typed", ["yes", "Y", " Yes ", "ok"])
-def test_yes_is_not_a_place(
+def test_yes_is_not_a_correction(
     settings: Settings, capsys: pytest.CaptureFixture[str], typed: str
 ) -> None:
     run(settings, "", typed)
     assert "Planned day 2" in capsys.readouterr().out
 
 
-def test_no_asks_for_another_place(settings: Settings, capsys: pytest.CaptureFixture[str]) -> None:
+def test_no_asks_what_to_change(settings: Settings, capsys: pytest.CaptureFixture[str]) -> None:
     prompts = run(settings, "", "no", "", "yes", "Goa", "yes")
-    assert prompts[2:5] == ["Another place: "] * 3  # until a place is typed
+    assert prompts[2:5] == ["What should we change? "] * 3  # until something is typed
     output = capsys.readouterr().out
     assert "was not found" not in output
     assert "Planned day 2" in output

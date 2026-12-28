@@ -14,9 +14,9 @@ class Question(BaseModel):
 
 
 class DetailsReply(BaseModel):
-    """The answer to a "details" question."""
+    """The answer to a "details" question, or a correction of anything at a "place" question."""
 
-    # None means the user skips the question.
+    # None means the user skips the question. A "place" question cannot be skipped.
     text: Words | None
 
 

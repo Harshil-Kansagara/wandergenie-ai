@@ -177,6 +177,62 @@ def test_only_words_of_the_user_are_added_to_the_conversation() -> None:
     assert texts == ["2 days in Goa", asked, "Jaipur"]
 
 
+@pytest.mark.parametrize("found", [True, False])
+def test_anything_can_be_corrected_at_the_confirmation(found: bool) -> None:
+    first = understood(destination="Goa" if found else "Gooa")
+    second = understood(destination="Jaipur", start_date="2027-01-06", days=3)
+    trip = Trip(understand=[first, second])
+    trip.start("2 days in Goa")
+    asked = trip.question.text
+
+    state = trip.reply(DetailsReply(text="Jaipur, 3 days from Wednesday"))
+    assert trip.question == Question(
+        kind="place", text="Jaipur, India, 3 days from Wednesday 6 January 2027. Is this right?"
+    )
+    assert (state["location"], state["days"]) == (JAIPUR, [])
+    words = [(type(message), message.text) for message in state["conversation"]]
+    assert words == [
+        (HumanMessage, "2 days in Goa"),
+        (AIMessage, asked),
+        (HumanMessage, "Jaipur, 3 days from Wednesday"),
+    ]
+    assert call_types(state) == ["TripRequest", "TripRequest"]
+
+
+def test_correction_can_lead_to_a_question_about_the_details() -> None:
+    trip = Trip(understand=[understood(), understood(start_date="2027-01-03"), understood()])
+    trip.start()
+    state = trip.reply(DetailsReply(text="Start on the 3rd"))
+    assert trip.question.kind == "details"
+    assert "3 January 2027 is in the past" in trip.question.text
+    assert state["location"] is None  # the old one is no longer confirmed
+    trip.reply(DetailsReply(text="The 4th then"))
+    assert trip.question.text.startswith("Goa, India, 2 days from Monday")
+
+
+def test_correction_does_not_ask_for_the_optional_details_again() -> None:
+    trip = Trip(understand=[understood(budget_inr=None), understood(budget_inr=None, days=3)])
+    trip.start()
+    trip.reply(SKIP)
+    trip.reply(DetailsReply(text="3 days"))
+    assert trip.question.text.startswith("Goa, India, 3 days")
+
+
+def test_corrected_trip_can_be_planned() -> None:
+    trip = Trip(understand=[understood(days=3), understood()])
+    trip.start()
+    trip.reply(DetailsReply(text="Only 2 days"))
+    assert planned(trip.reply(CONFIRM)) == [stop_ids(1), stop_ids(2)]
+
+
+def test_skipping_does_not_confirm_the_place() -> None:
+    trip = Trip()
+    trip.start()
+    question = trip.question
+    assert trip.reply(SKIP)["days"] == []
+    assert trip.question == question
+
+
 # Travel data
 
 

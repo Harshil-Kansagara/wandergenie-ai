@@ -133,6 +133,14 @@ def test_another_agent_can_continue_the_trip(caplog: pytest.LogCaptureFixture) -
     assert "msgpack" not in caplog.text
 
 
+def test_place_question_takes_a_correction_too() -> None:
+    agent = make_agent(TripWorld(understand=[understood(), understood(days=3)]))
+    trip_id = start(agent)[0].trip_id
+    steps = reply(agent, trip_id, DetailsReply(text="3 days"))
+    assert nodes(steps) == ["confirm", "understand", "find_location"]
+    assert "3 days" in read(agent, trip_id).question.text
+
+
 # Replies that cannot be used
 
 

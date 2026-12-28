@@ -107,7 +107,13 @@ def test_draft_and_repair_say_when_to_eat_and_be_outdoors() -> None:
 def test_draft_and_repair_prefer_restaurants_that_suit_the_diet() -> None:
     for instructions in (draft([FORT])[0], write_repair(problem())[0]):
         assert "choose restaurants whose notes say yes to the group's diet" in instructions
-        assert "The reason for a restaurant or cafe is not shown" in instructions
+
+
+def test_draft_and_repair_ask_for_a_real_reason_for_every_stop() -> None:
+    for instructions in (draft([FORT])[0], write_repair(problem())[0]):
+        assert "connects this stop to the group's interests" in instructions
+        assert "Never write only the kind of place" in instructions
+        assert 'write only "meal"' not in instructions
 
 
 def test_draft_and_repair_ask_for_a_short_route_and_simple_times() -> None:

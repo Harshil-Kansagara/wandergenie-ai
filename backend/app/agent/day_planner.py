@@ -3,6 +3,7 @@ from dataclasses import dataclass
 
 from app.agent.day_prompt_writer import DayPromptWriter
 from app.agent.place_picker import PlacePicker
+from app.agent.short_ids import read_short_id
 from app.checks.plan_context import PlanContext
 from app.llm.structured_model import StructuredModel
 from app.models.call_record import CallRecord
@@ -41,7 +42,8 @@ class DayPlanner:
 
         messages = self._writer.write_draft(day_number, places, context)
         result = await self._model.ask(messages, DayDraft)
-        day = self._make_day(day_number, result.value.stops, context)
+        stops = self._read_stops(result.value, places)
+        day = self._make_day(day_number, stops, context)
         self._log("draft", day_number, places, result.value, day)
         return PlannedDay(day, calls=[result.record])
 
@@ -60,13 +62,21 @@ class DayPlanner:
 
         messages = self._writer.write_repair(day_number, places, problems, context)
         result = await self._model.ask(messages, DayRepair)
-        new = self._make_day(day_number, result.value.stops, context)
+        stops = self._read_stops(result.value, places)
+        new = self._make_day(day_number, stops, context)
         self._log("repair", day_number, places, result.value, new)
 
         # Otherwise deleting a stop would be the easiest way to pass the checks.
         needed = min(self._count_real(old, context), len(places))
         is_enough = self._count_real(new, context) >= needed
         return PlannedDay(new if is_enough else old, calls=[result.record])
+
+    def _read_stops(self, answer: DayDraft, places: list[Place]) -> list[Stop]:
+        """Put the real IDs back. places: the list the model has seen."""
+        return [
+            stop.model_copy(update={"place_id": read_short_id(stop.place_id, places)})
+            for stop in answer.stops
+        ]
 
     def _make_day(self, day_number: int, stops: list[Stop], context: PlanContext) -> DayPlan:
         """Add the date, and drop places that were used before.

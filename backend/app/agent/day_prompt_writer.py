@@ -3,6 +3,7 @@ import math
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 
 from app.agent.prompts import DRAFT, REPAIR, write_date
+from app.agent.short_ids import write_short_ids
 from app.checks.cost_estimator import CostEstimator
 from app.checks.plan_context import PlanContext
 from app.checks.rain import is_wet
@@ -45,7 +46,7 @@ class DayPromptWriter:
         save_money = any(problem.check == "budget" for problem in problems)
         parts = [
             self._describe(day_number, places, context, show_free=save_money),
-            f"The day now:\n{self._write_stops(day)}",
+            f"The day now:\n{self._write_stops(day, places, context)}",
             "Problems:\n" + "\n".join(f"- {self._clean(p.message)}" for p in problems),
         ]
         return [
@@ -97,6 +98,7 @@ class DayPromptWriter:
         # A degree of longitude is shorter away from the equator.
         km_per_lon = KM_PER_DEGREE * math.cos(math.radians(middle_lat))
 
+        short_ids = write_short_ids(places)
         lines: list[str] = []
         for place in places:
             east = round((place.longitude - middle_lon) * km_per_lon)
@@ -109,7 +111,7 @@ class DayPromptWriter:
             if show_free and self._estimator.is_free(place, context):
                 notes.append("free entry")
             columns = [
-                place.id,
+                short_ids[place.id],
                 self._clean(place.name)[:MAX_NAME],
                 place.kind,
                 f"{east}, {north}",
@@ -119,8 +121,15 @@ class DayPromptWriter:
             lines.append(" | ".join(columns))
         return lines
 
-    def _write_stops(self, day: DayPlan) -> str:
-        lines = [f"- {s.place_id} from {s.start:%H:%M} to {s.end:%H:%M}" for s in day.stops]
+    def _write_stops(self, day: DayPlan, places: list[Place], context: PlanContext) -> str:
+        short_ids = write_short_ids(places)
+        lines: list[str] = []
+        for stop in day.stops:
+            place = context.places.get(stop.place_id)
+            name = self._clean(place.name)[:MAX_NAME] if place else "Unknown place"
+            # A place that is closed that day, for example, is no longer on offer.
+            shown = short_ids.get(stop.place_id, f"{name} (not in the list)")
+            lines.append(f"- {shown} from {stop.start:%H:%M} to {stop.end:%H:%M}")
         return "\n".join(lines) or "- no stops"
 
     def _clean(self, text: str) -> str:

@@ -66,6 +66,18 @@ def test_code_adds_the_date() -> None:
     assert [call.answer_type for call in planned.calls] == ["DayDraft"]
 
 
+def test_short_ids_become_real_ones() -> None:
+    context = make_context([], places=PLACES)
+    estimator = CostEstimator(COSTS)
+    offered = PlacePicker(OpeningHoursReader(), estimator).pick(1, context)
+    assert ids(draft(answer("2", "1"), context)) == [offered[1].id, offered[0].id]
+    assert {"1", "2"}.isdisjoint(ids(repair(answer("1", "2"), "s0", "s1")))
+
+
+def test_number_outside_the_list_is_an_invented_place() -> None:
+    assert ids(draft(answer("1", "99"), make_context([], places=PLACES)))[1] == "99"
+
+
 def test_stops_are_in_order_of_time() -> None:
     late_first = json.loads(answer("s1", "s2"))
     late_first["stops"].reverse()

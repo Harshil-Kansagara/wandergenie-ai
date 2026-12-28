@@ -1,6 +1,8 @@
 from collections.abc import Callable
 from datetime import date
 
+from app.agent.prompts import write_date
+from app.models.location import Location
 from app.models.trip import TripRequest
 
 
@@ -28,6 +30,12 @@ class TripQuestions:
     def can_skip(self, request: TripRequest) -> bool:
         """Say if the trip can be planned without another answer."""
         return not self._required(request)
+
+    def write_confirmation(self, request: TripRequest, location: Location) -> str:
+        """Ask if this is the right place and date, before any planning is paid for."""
+        days = "1 day" if request.days == 1 else f"{request.days} days"
+        start = write_date(request.date_of(1))
+        return f"{location.full_name}, {days} from {start}. Is this right?"
 
     def _required(self, request: TripRequest) -> list[str]:
         missing: list[str] = []

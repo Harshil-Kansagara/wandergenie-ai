@@ -6,6 +6,7 @@ import pytest
 from app.agent.trip_questions import TripQuestions
 from app.enums.diet import Diet
 from app.models.trip import TripRequest
+from tests.plan_data import GOA
 
 TODAY = date(2027, 1, 4)
 QUESTIONS = TripQuestions(today=lambda: TODAY)
@@ -91,3 +92,9 @@ def test_known_food_needs_are_not_asked_for(food: dict[str, Any]) -> None:
 )
 def test_only_optional_details_can_be_skipped(changes: dict[str, Any], expected: bool) -> None:
     assert QUESTIONS.can_skip(TripRequest(**(COMPLETE | changes))) == expected
+
+
+@pytest.mark.parametrize(("days", "expected"), [(1, "1 day from"), (3, "3 days from")])
+def test_confirmation_shows_the_place_the_days_and_the_weekday(days: int, expected: str) -> None:
+    text = QUESTIONS.write_confirmation(TripRequest(**(COMPLETE | {"days": days})), GOA)
+    assert text == f"Goa, India, {expected} Sunday 10 January 2027. Is this right?"

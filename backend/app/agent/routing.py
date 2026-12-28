@@ -6,6 +6,36 @@ MAX_REPAIRS = 3  # rounds
 MAX_DAY_REPAIRS = 9  # for the whole trip, because each one is a model call
 
 
+def route_after_understand(state: TripState) -> Literal["ask", "find_location", "finish"]:
+    """Finish after a failure. Ask if there is a question. Otherwise look up the destination."""
+    if state["failure"] is not None:
+        return "finish"
+    if state["question"] is not None:
+        return "ask"
+    return "find_location"
+
+
+def route_after_travel_data(state: TripState) -> Literal["confirm", "draft_day", "finish"]:
+    """Finish after a failure. A question means no places were found, so ask for another place."""
+    if state["failure"] is not None:
+        return "finish"
+    if state["question"] is not None:
+        return "confirm"
+    return "draft_day"
+
+
+def route_after_draft(state: TripState) -> Literal["draft_day", "check", "finish"]:
+    """Draft until every day is planned.
+
+    After a failure, check the days that are done, or finish if there are none.
+    """
+    if state["failure"] is not None:
+        return "check" if state["days"] else "finish"
+    if len(state["days"]) < state["request"].days:
+        return "draft_day"
+    return "check"
+
+
 def route_after_check(state: TripState) -> Literal["repair", "finish"]:
     """Decide what happens after a check.
 

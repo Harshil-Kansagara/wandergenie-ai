@@ -2,7 +2,15 @@ from typing import Any
 
 import pytest
 
-from app.agent.routing import MAX_DAY_REPAIRS, MAX_REPAIRS, route_after_check
+from app.agent.routing import (
+    MAX_DAY_REPAIRS,
+    MAX_REPAIRS,
+    route_after_check,
+    route_after_draft,
+    route_after_travel_data,
+    route_after_understand,
+)
+from app.models.trip import TripRequest
 from tests.agent_data import make_calls, make_problem, make_state
 
 ERROR = make_problem("error")
@@ -56,3 +64,41 @@ def test_error_is_repaired_while_tries_are_left(changes: dict[str, Any]) -> None
 def test_plan_with_an_error_is_finished(changes: dict[str, Any]) -> None:
     state = make_state(**{"problems": [ERROR], "repairs": 1, "last_repair_helped": True} | changes)
     assert route_after_check(state) == "finish"
+
+
+@pytest.mark.parametrize(
+    ("changes", "expected"),
+    [
+        ({}, "find_location"),
+        ({"question": "When do you start?"}, "ask"),
+        ({"failure": "The model failed."}, "finish"),
+    ],
+)
+def test_route_after_understand(changes: dict[str, Any], expected: str) -> None:
+    assert route_after_understand(make_state(**changes)) == expected
+
+
+@pytest.mark.parametrize(
+    ("changes", "expected"),
+    [
+        ({}, "draft_day"),
+        ({"question": "No places were found."}, "confirm"),
+        ({"failure": "The place search failed."}, "finish"),
+    ],
+)
+def test_route_after_travel_data(changes: dict[str, Any], expected: str) -> None:
+    assert route_after_travel_data(make_state(**changes)) == expected
+
+
+@pytest.mark.parametrize(
+    ("done", "failure", "expected"),
+    [
+        (1, None, "draft_day"),
+        (3, None, "check"),
+        (0, "The model failed.", "finish"),
+        (2, "The model failed.", "check"),
+    ],
+)
+def test_route_after_draft(done: int, failure: str | None, expected: str) -> None:
+    state = make_state(request=TripRequest(days=3), days=["a day"] * done, failure=failure)
+    assert route_after_draft(state) == expected

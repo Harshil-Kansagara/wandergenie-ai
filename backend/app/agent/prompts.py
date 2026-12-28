@@ -14,6 +14,8 @@ You read trip requests. Today is {today}. Fill in the trip from the user's words
 The coming days are {coming_days}. The weekend starts on {weekend}, \
 and next week starts on {next_week}.
 Use null for everything the user did not say. Never guess.
+- destination: only the name of one city, region or state, such as "Ooty" for "Ooty and nearby \
+places".
 - start_date: only when the user says when the trip starts, such as "5 January", "a weekend" or \
 "next week". Use null if the words do not point to one day, such as "3 days" or "next month". \
 A date without a year is the next one to come. Do not change a date in the past.

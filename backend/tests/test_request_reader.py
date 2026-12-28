@@ -74,6 +74,13 @@ def test_code_calculates_the_weekend_and_next_week(
     assert f"next week starts on {next_week}" in instructions
 
 
+def test_model_is_asked_for_the_name_of_one_place() -> None:
+    """The place search cannot read "Ooty and nearby places". It once found a shop."""
+    model = make_model()
+    read(model)
+    assert '"Ooty" for "Ooty and nearby places"' in model.requests[0][0].text
+
+
 def test_model_gets_the_dates_of_the_coming_days() -> None:
     model = make_model()
     read(model)

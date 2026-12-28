@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import math
 import time
 import traceback
 from collections.abc import Awaitable, Callable, Iterator
@@ -447,8 +448,9 @@ def test_streets_buildings_and_postcodes_are_rejected_and_not_saved(
     found: str, changes: dict[str, Any], tmp_path: Path
 ) -> None:
     with pytest.raises(TravelDataError, match="city, region or state") as caught:
-        locate(location_server(found, **changes), tmp_path)
+        locate(location_server(found, **changes), tmp_path, "Ooty and nearby places")
     assert LOCATIONS[found]["formatted"] in str(caught.value)
+    assert 'for "Ooty and nearby places"' in str(caught.value)  # what we searched for
     assert list(tmp_path.iterdir()) == []
 
 
@@ -474,6 +476,42 @@ def test_empty_destination_makes_no_request(tmp_path: Path) -> None:
     with pytest.raises(TravelDataError):
         locate(server, tmp_path, "   ")
     assert server.requests == []
+
+
+def size_km(box: BoundingBox) -> tuple[int, int]:
+    """Return the width and the height."""
+    middle = math.radians((box.south + box.north) / 2)
+    width = (box.east - box.west) * place_source.KM_PER_DEGREE * math.cos(middle)
+    return round(width), round((box.north - box.south) * place_source.KM_PER_DEGREE)
+
+
+def test_small_town_is_searched_with_the_places_around_it(tmp_path: Path) -> None:
+    ooty = {"lon1": 76.66, "lat1": 11.37, "lon2": 76.74, "lat2": 11.45}  # 9 km wide
+    box = locate(location_server("jaipur", bbox=ooty), tmp_path).box
+    assert size_km(box) == (40, 40)
+    assert (box.west + box.east) / 2 == pytest.approx(76.70)
+    assert (box.south + box.north) / 2 == pytest.approx(11.41)
+    assert box.west < 76.80 < box.east  # Coonoor
+    assert box.south < 11.35 < box.north
+
+
+def test_only_the_short_side_is_widened(tmp_path: Path) -> None:
+    long_town = {"lon1": 74, "lat1": 15, "lon2": 74.1, "lat2": 16}
+    box = locate(location_server("jaipur", bbox=long_town), tmp_path).box
+    assert (box.south, box.north) == (15, 16)
+    assert size_km(box)[0] == 40
+
+
+def test_wider_area_stays_on_the_map(tmp_path: Path) -> None:
+    edge = {"lon1": 179.9, "lat1": -17, "lon2": 180, "lat2": -16.9}
+    assert locate(location_server("jaipur", bbox=edge), tmp_path).box.east == 180
+
+
+def test_island_is_not_widened(tmp_path: Path) -> None:
+    """The next island can be in the area, but no road goes there."""
+    bbox = LOCATIONS["havelock_island"]["bbox"]
+    box = locate(location_server("havelock_island"), tmp_path).box
+    assert (box.west, box.east) == (bbox["lon1"], bbox["lon2"])
 
 
 def test_location_without_a_box_is_an_error(tmp_path: Path) -> None:

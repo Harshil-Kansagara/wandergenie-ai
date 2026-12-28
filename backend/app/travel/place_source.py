@@ -31,6 +31,9 @@ RESTAURANT_CATEGORIES = ("catering.restaurant", "catering.cafe")
 
 MAX_RESULTS = 500  # the most Geoapify returns for one search
 MAX_AREA_KM = 200
+# A small town has too few sights for a long trip, so the places around it are searched too. About
+# the size of Jaipur.
+MIN_AREA_KM = 40
 # Never a destination. Any other type is allowed, so a type we did not expect still works.
 BLOCKED_TYPES = ("street", "building", "postcode")
 # Geoapify calls both hotels and islands an "amenity". Most islands have the category
@@ -109,7 +112,7 @@ class GeoapifyPlaceSource(PlaceSource):
         if not results:
             raise TravelDataError("This destination was not found. Check the spelling.")
 
-        location = self._to_location(results[0])
+        location = self._to_location(results[0], destination.strip())
         if self._diagonal_km(location.box) > MAX_AREA_KM:
             raise TravelDataError(
                 f"{location.name} is too large for one trip. Try a smaller place, such as a city."
@@ -281,15 +284,19 @@ class GeoapifyPlaceSource(PlaceSource):
             raise TravelDataError(UNREADABLE)
         return items
 
-    def _to_location(self, result: dict[str, Any]) -> Location:
-        """Turn one Geocoding result into a Location, if it is a place to travel to."""
+    def _to_location(self, result: dict[str, Any], searched: str) -> Location:
+        """Turn one Geocoding result into a Location, if it is a place to travel to.
+
+        searched: what the user or the model asked for, only for the error.
+        """
         try:
             name = result.get("name") or result["formatted"]
             full_name = result.get("formatted") or self._full_name(name, result.get("country"))
             box = self._to_box(result.get("bbox"))
             if not self._is_destination(result, box):
                 raise TravelDataError(
-                    f'The search found "{full_name}". Enter a city, region or state instead.'
+                    f'The search for "{searched}" found "{full_name}". '
+                    "Enter a city, region or state instead."
                 )
             if box is None:
                 raise TravelDataError(
@@ -300,7 +307,7 @@ class GeoapifyPlaceSource(PlaceSource):
                 full_name=full_name,
                 latitude=result["lat"],
                 longitude=result["lon"],
-                box=box,
+                box=self._widen(box) if self._has_land_around(result) else box,
                 place_id=result["place_id"],
                 is_state=result["result_type"] == "state",
                 region_code=result.get("iso3166_2"),
@@ -345,6 +352,23 @@ class GeoapifyPlaceSource(PlaceSource):
         if skipped:
             logger.warning("Skipped %d of %d places that could not be read", skipped, len(results))
         return [place for place in places if place is not None]
+
+    def _has_land_around(self, result: dict[str, Any]) -> bool:
+        """False for a state, which has its own boundary, and for an "amenity", often an island."""
+        return result["result_type"] not in ("state", "amenity")
+
+    def _widen(self, box: BoundingBox) -> BoundingBox:
+        """Make each side at least MIN_AREA_KM long, around the same middle."""
+        middle_lon, middle_lat = (box.west + box.east) / 2, (box.south + box.north) / 2
+        half_height = MIN_AREA_KM / 2 / KM_PER_DEGREE
+        # A degree of longitude gets shorter away from the equator.
+        half_width = half_height / math.cos(math.radians(middle_lat))
+        return BoundingBox(
+            west=max(-180, min(box.west, middle_lon - half_width)),
+            south=max(-90, min(box.south, middle_lat - half_height)),
+            east=min(180, max(box.east, middle_lon + half_width)),
+            north=min(90, max(box.north, middle_lat + half_height)),
+        )
 
     def _diagonal_km(self, box: BoundingBox) -> float:
         """Return the distance from corner to corner. Accurate enough for a size limit."""

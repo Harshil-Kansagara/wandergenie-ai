@@ -102,6 +102,10 @@ class DayPromptWriter:
             east = round((place.longitude - middle_lon) * km_per_lon)
             north = round((place.latitude - middle_lat) * KM_PER_DEGREE)
             notes = [f"{d}: {'yes' if ok else 'no'}" for d, ok in place.diet_options.items()]
+            if place.serves_food:
+                # Said out loud, because the model once called such a restaurant vegetarian.
+                unknown = (context.request.diet or set()) - place.diet_options.keys()
+                notes += [f"{d}: not stated" for d in sorted(unknown)]
             if show_free and self._estimator.is_free(place, context):
                 notes.append("free entry")
             columns = [

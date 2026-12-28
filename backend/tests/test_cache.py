@@ -197,7 +197,7 @@ def test_disk_problem_is_only_a_warning(tmp_path: Path, caplog: pytest.LogCaptur
 
 def test_cache_key_is_stable_and_different_for_different_parts() -> None:
     key = cache_key("places", "ab", "c")
-    assert key.startswith("wandergenie:v2:places:")
+    assert key.startswith("wandergenie:v3:places:")
     assert key == cache_key("places", "ab", "c")
     others = {
         cache_key("places", "a", "bc"),

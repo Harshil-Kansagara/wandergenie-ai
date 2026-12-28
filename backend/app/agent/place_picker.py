@@ -144,10 +144,11 @@ class PlacePicker:
     ) -> list[Place]:
         diets = context.request.diet or set()
 
-        def rank(place: Place) -> tuple[bool, bool, bool, int, float]:
+        def rank(place: Place) -> tuple[bool, bool, int, bool, float]:
             km = straight_km(middle, place)
             offered = sum(place.diet_options.get(diet) is True for diet in diets)
-            return place.id not in current, km > NEAR_KM, place.id in used, -offered, km
+            # The diet first: eating at the same place twice is better than not being able to eat.
+            return place.id not in current, km > NEAR_KM, -offered, place.id in used, km
 
         return sorted(restaurants, key=rank)[:MAX_RESTAURANTS]
 

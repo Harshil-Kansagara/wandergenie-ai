@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 
 def cache_key(group: str, *parts: str) -> str:
-    """Build a key such as "wandergenie:v2:places:<hash>".
+    """Build a key such as "wandergenie:v3:places:<hash>".
 
     Raise the version when a saved model changes, so that older entries are not used.
 
@@ -33,7 +33,7 @@ def cache_key(group: str, *parts: str) -> str:
         hasher.update(encoded)
 
     digest = hasher.hexdigest()
-    return f"wandergenie:v2:{group}:{digest}"
+    return f"wandergenie:v3:{group}:{digest}"
 
 
 class Cache(ABC):

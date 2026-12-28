@@ -160,7 +160,7 @@ def test_free_sights_come_first_only_to_save_money() -> None:
 # Restaurants
 
 
-def test_restaurants_are_unused_then_fit_the_diet_then_near() -> None:
+def test_restaurants_fit_the_diet_then_are_unused_then_near() -> None:
     offers = {Diet.VEGAN: True}
     places = [
         sight("a"),
@@ -171,7 +171,7 @@ def test_restaurants_are_unused_then_fit_the_diet_then_near() -> None:
         food("vegan", 5, diet_options=offers),
     ]
     picked = pick(places, [make_stop("used")], day=2, diet={Diet.VEGAN})
-    assert picked == ["a", "vegan", "nearer", "near", "used", "far"]
+    assert picked == ["a", "vegan", "used", "nearer", "near", "far"]
 
 
 # Repair

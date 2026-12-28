@@ -62,6 +62,14 @@ def test_every_place_is_one_line() -> None:
     assert "node/2 | Spice Cafe | cafe | 0, 0 | unknown | vegan: yes" in lines
 
 
+def test_restaurant_without_the_diet_says_so() -> None:
+    """Without this, the model called such a restaurant vegetarian."""
+    _, message = draft([FORT, CAFE], diet={Diet.VEGAN, Diet.GLUTEN_FREE})
+    assert "| vegan: yes, gluten_free: not stated" in message
+    [fort] = [line for line in message.splitlines() if "node/1 " in line]
+    assert "not stated" not in fort  # a sight has no food
+
+
 def test_position_is_km_from_the_middle() -> None:
     south = make_place("south", latitude=15.0)
     north = make_place("north", latitude=15.2)  # about 22 km

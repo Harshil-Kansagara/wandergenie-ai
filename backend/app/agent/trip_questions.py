@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from datetime import date
+from datetime import date, timedelta
 
 from app.agent.prompts import write_date
 from app.checks.cost_estimator import CostEstimator
@@ -19,7 +19,7 @@ class TripQuestions:
 
         already_asked: True after the first question. Optional details are asked for only once.
         """
-        required = self._required(request)
+        required = self._required(request, already_asked)
         optional = [] if already_asked else self._optional(request)
 
         parts: list[str] = []
@@ -31,7 +31,7 @@ class TripQuestions:
 
     def can_skip(self, request: TripRequest) -> bool:
         """Say if the trip can be planned without another answer."""
-        return not self._required(request)
+        return not self._required(request, already_asked=True)
 
     def write_confirmation(self, request: TripRequest, location: Location) -> str:
         """Ask if this is the right place and date, before any planning is paid for.
@@ -59,17 +59,20 @@ class TripQuestions:
             f"₹{budget:,}. We can still plan the trip, but it will cost more than that.\n\n"
         )
 
-    def _required(self, request: TripRequest) -> list[str]:
+    def _required(self, request: TripRequest, already_asked: bool) -> list[str]:
         missing: list[str] = []
         if not (request.destination or "").strip():
             missing.append("where you want to go")
 
         start = request.start_date
+        example = self._today() + timedelta(days=7)
+        needed = f"today or later, such as {example.day} {example:%B %Y}"
         if start is None:
-            missing.append("the start date")
+            # The first answer had no date that we could use, so say what we need.
+            missing.append(f"the start date, {needed}" if already_asked else "the start date")
         elif start < self._today():
             missing.append(
-                f"a new start date, because {start.day} {start:%B %Y} is in the past",
+                f"a new start date, {needed}, because {start.day} {start:%B %Y} is in the past",
             )
 
         if request.days is None:

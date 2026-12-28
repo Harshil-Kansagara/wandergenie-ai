@@ -63,6 +63,20 @@ def test_past_date_must_be_corrected() -> None:
     assert "3 January 2027 is in the past" in question
 
 
+def test_date_that_is_asked_for_again_says_what_we_need() -> None:
+    expected = "the start date, today or later, such as 11 January 2027"
+    assert expected in ask(already_asked=True, start_date=None)
+    assert "such as" not in ask(start_date=None)
+
+
+def test_past_date_says_what_we_need() -> None:
+    expected = (
+        "a new start date, today or later, such as 11 January 2027, "
+        "because 3 January 2027 is in the past"
+    )
+    assert expected in ask(start_date=date(2027, 1, 3))
+
+
 def test_trip_can_start_today() -> None:
     assert ask(start_date=TODAY) is None
 

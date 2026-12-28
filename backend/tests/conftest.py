@@ -1,3 +1,5 @@
+import os
+
 import pytest
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -14,6 +16,17 @@ class ServerSettings(BaseSettings):
 
     test_database_url: SecretStr | None = None
     redis_url: SecretStr | None = None
+
+
+@pytest.fixture(scope="session")
+def test_database_url() -> str:
+    """The real test database. Without one, the test is skipped, but in CI it fails."""
+    url = ServerSettings().test_database_url
+    if url:
+        return url.get_secret_value()
+    if os.environ.get("CI"):
+        pytest.fail("TEST_DATABASE_URL is not set")
+    pytest.skip("TEST_DATABASE_URL is not set")
 
 
 @pytest.fixture

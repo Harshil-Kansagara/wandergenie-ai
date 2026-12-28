@@ -1,15 +1,9 @@
-import pytest
-
 from app.core.database import is_database_up
-from tests.conftest import ServerSettings
 
 
-def test_running_database_is_up() -> None:
-    url = ServerSettings().test_database_url
-    if not url:
-        pytest.skip("TEST_DATABASE_URL is not set")
+def test_running_database_is_up(test_database_url: str) -> None:
     # A plain bool keeps the password out of the failure output.
-    is_up = is_database_up(url.get_secret_value())
+    is_up = is_database_up(test_database_url)
     assert is_up
 
 

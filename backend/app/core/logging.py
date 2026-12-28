@@ -5,6 +5,8 @@ from app.core.config import Settings
 
 # At DEBUG these write whole prompts and answers, and at INFO every URL.
 QUIET_LOGGERS = ("httpx", "httpx2", "httpcore", "groq", "openai", "ollama", "langsmith")
+# Its warnings name the database server and user. We write our own errors.
+SILENT_LOGGERS = ("psycopg",)
 
 
 class LocalFormatter(logging.Formatter):
@@ -39,3 +41,5 @@ class LoggingConfigurator:
             uv_logger.propagate = True
         for name in QUIET_LOGGERS:
             logging.getLogger(name).setLevel(logging.WARNING)
+        for name in SILENT_LOGGERS:
+            logging.getLogger(name).setLevel(logging.CRITICAL)

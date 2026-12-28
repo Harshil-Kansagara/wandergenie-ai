@@ -10,6 +10,7 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.types import Command
 
 from app.agent.errors import CannotResumeError, TripNotFoundError, UnexpectedReplyError
+from app.agent.saved_state import check_state, find_new_fields
 from app.agent.state import TripState
 from app.agent.trip_graph import TripGraph
 from app.models.conversation import DetailsReply, PlaceReply, Question
@@ -39,6 +40,8 @@ class SavedTrip:
     question: Question | None
     # It stopped halfway, or it is still running. resume continues it.
     is_unfinished: bool
+    # Fields that are newer than the saved trip. The next run saves them.
+    new_fields: dict[str, Any]
 
 
 class TripAgent:
@@ -95,7 +98,7 @@ class TripAgent:
         if saved.question.kind == "place" and is_skip:
             raise UnexpectedReplyError("Please confirm the trip, or say what to change.")
 
-        async for step in self._run(trip_id, Command(resume=reply)):
+        async for step in self._run(trip_id, Command(resume=reply, update=saved.new_fields)):
             yield step
 
     async def resume(self, trip_id: str) -> AsyncIterator[TripStep]:
@@ -113,11 +116,18 @@ class TripAgent:
         failure = saved.state["failure"]
         # LangGraph can only continue a run that was interrupted. After a failure that we caught,
         # the run is over, so a new one begins at the step that failed.
-        async for step in self._run(trip_id, self._start_again(failure) if failure else None):
+        if failure:
+            run_input = saved.new_fields | self._start_again(failure)
+        else:
+            run_input = Command(update=saved.new_fields) if saved.new_fields else None
+        async for step in self._run(trip_id, run_input):
             yield step
 
     async def read(self, trip_id: str) -> SavedTrip:
-        """Return a trip without running anything. Raises TripNotFoundError."""
+        """Return a trip without running anything.
+
+        Raises TripNotFoundError, or UnreadableTripError if its data does not fit our types.
+        """
         config = {
             "configurable": {
                 "thread_id": trip_id,
@@ -129,17 +139,17 @@ class TripAgent:
         if not snapshot.values:
             raise TripNotFoundError(f"Trip {trip_id} was not found.")
 
-        question = None
-
-        if snapshot.interrupts:
-            question = snapshot.interrupts[0].value
+        new_fields = find_new_fields(snapshot.values)
+        question = snapshot.interrupts[0].value if snapshot.interrupts else None
+        state = check_state({**snapshot.values, **new_fields}, question)
 
         return SavedTrip(
             trip_id=trip_id,
-            state=snapshot.values,
+            state=state,
             question=question,
             is_unfinished=question is None
-            and (bool(snapshot.next) or snapshot.values["failure"] is not None),
+            and (bool(snapshot.next) or state["failure"] is not None),
+            new_fields=new_fields,
         )
 
     def _start_again(self, failure: TripFailure) -> dict[str, Any]:

@@ -2,6 +2,10 @@ class TripNotFoundError(Exception):
     """There is no trip with this ID."""
 
 
+class UnreadableTripError(Exception):
+    """The trip exists, but its data does not fit our types. The message may be shown."""
+
+
 class UnexpectedReplyError(Exception):
     """The trip is not waiting for this reply. The message may be shown to the user."""
 

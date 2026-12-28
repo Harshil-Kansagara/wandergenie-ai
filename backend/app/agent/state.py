@@ -16,6 +16,9 @@ from app.models.trip_failure import StartStep, TripFailure
 class TripState(TypedDict):
     """Everything the graph knows about one trip. LangGraph saves it after every step.
 
+    Trips that were saved earlier must still load: give a new field a default in saved_state.py,
+    and in our own types.
+
     A node returns only the fields it changes. A new value replaces the old one, except in
     conversation and calls, where new items are added to the end.
     """

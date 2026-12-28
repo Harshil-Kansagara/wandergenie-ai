@@ -66,7 +66,7 @@ class TripGraph:
     def build(self, checkpointer: BaseCheckpointSaver) -> CompiledStateGraph:
         """Add the nodes, named like the methods below, and the edges.
 
-        "finish" is not a node. It leads to END.
+        "finish" is not a node. It leads to END. Do not rename a node: saved trips know its name.
         """
         graph = StateGraph(TripState)
 

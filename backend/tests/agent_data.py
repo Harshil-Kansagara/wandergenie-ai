@@ -3,7 +3,7 @@
 from typing import Any, Literal
 
 from app.agent.state import TripState
-from app.llm.call_record import CallRecord
+from app.models.call_record import CallRecord
 from app.models.plan import Problem
 from app.models.trip import TripRequest
 

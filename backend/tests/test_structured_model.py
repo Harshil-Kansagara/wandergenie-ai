@@ -7,11 +7,12 @@ from langchain_core.messages import AIMessage, BaseMessage, SystemMessage
 
 from app.enums.failure_reason import FailureReason
 from app.llm.answer_schema import parse_answer
-from app.llm.call_record import CallRecord, ModelResult
 from app.llm.errors import ModelCallError
 from app.llm.fake_chat_model import FakeChatModel
 from app.llm.model_profile import ModelProfile
+from app.llm.model_result import ModelResult
 from app.llm.structured_model import StructuredModel
+from app.models.call_record import CallRecord
 from app.models.plan import DayPlan
 from tests.llm_data import (
     FAKE,

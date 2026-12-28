@@ -6,10 +6,11 @@ from pydantic import BaseModel, ValidationError
 
 from app.enums.failure_reason import FailureReason
 from app.llm.answer_schema import describe_problems, parse_answer
-from app.llm.call_record import CallRecord, ModelResult
 from app.llm.errors import ModelCallError
 from app.llm.model_client import ModelClient
 from app.llm.model_profile import ModelProfile
+from app.llm.model_result import ModelResult
+from app.models.call_record import CallRecord
 
 MAX_ANSWERS = 2
 

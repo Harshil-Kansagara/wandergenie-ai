@@ -3,10 +3,10 @@
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.messages.ai import UsageMetadata
 
-from app.llm.call_record import CallRecord
 from app.llm.fake_chat_model import FakeChatModel
 from app.llm.model_client import ModelClient
 from app.llm.model_profile import ModelProfile
+from app.models.call_record import CallRecord
 
 FAKE = ModelProfile("fake", "fake")
 QUESTION = HumanMessage("Plan Monday in Goa")

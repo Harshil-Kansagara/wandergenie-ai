@@ -3,7 +3,7 @@ from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from app.enums.diet import Diet
 from app.enums.failure_reason import FailureReason
 from app.enums.pace import Pace
-from app.llm.call_record import CallRecord
+from app.models.call_record import CallRecord
 from app.models.conversation import DetailsReply, PlaceReply, Question
 from app.models.daily_weather import DailyWeather
 from app.models.location import BoundingBox, Location

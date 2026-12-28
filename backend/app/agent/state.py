@@ -4,7 +4,7 @@ from typing import Annotated, TypedDict
 from langchain_core.messages import BaseMessage
 from langgraph.graph import add_messages
 
-from app.llm.call_record import CallRecord
+from app.models.call_record import CallRecord
 from app.models.daily_weather import DailyWeather
 from app.models.location import Location
 from app.models.place import Place

@@ -5,7 +5,7 @@ from datetime import date, timedelta
 from langchain_core.messages import BaseMessage, SystemMessage
 
 from app.agent.prompts import UNDERSTAND, write_date
-from app.llm.call_record import ModelResult
+from app.llm.model_result import ModelResult
 from app.llm.structured_model import StructuredModel
 from app.models.trip import TripRequest
 

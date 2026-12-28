@@ -3,8 +3,8 @@ from dataclasses import dataclass
 from app.agent.day_prompt_writer import DayPromptWriter
 from app.agent.place_picker import PlacePicker
 from app.checks.plan_context import PlanContext
-from app.llm.call_record import CallRecord
 from app.llm.structured_model import StructuredModel
+from app.models.call_record import CallRecord
 from app.models.plan import DayDraft, DayPlan, DayRepair, Problem, Stop
 
 

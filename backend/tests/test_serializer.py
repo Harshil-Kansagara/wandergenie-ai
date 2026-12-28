@@ -8,7 +8,7 @@ from app.agent.serializer import make_serializer
 from app.enums.diet import Diet
 from app.enums.failure_reason import FailureReason
 from app.enums.pace import Pace
-from app.llm.call_record import CallRecord
+from app.models.call_record import CallRecord
 from app.models.conversation import DetailsReply, PlaceReply, Question
 from app.models.health_status import HealthStatus
 from app.models.plan import DayPlan

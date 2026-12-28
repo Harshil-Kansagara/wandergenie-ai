@@ -6,11 +6,11 @@ import httpx
 import pytest
 
 from app.enums.failure_reason import FailureReason
-from app.llm.call_record import CallRecord
 from app.llm.errors import ModelCallError
 from app.llm.fake_chat_model import FakeChatModel
 from app.llm.model_client import ModelAnswer
 from app.llm.model_profile import ModelProfile
+from app.models.call_record import CallRecord
 from app.models.plan import DayPlan
 from tests.llm_data import FAKE, QUESTION, VALID, make_answer, make_client, make_model, make_record
 

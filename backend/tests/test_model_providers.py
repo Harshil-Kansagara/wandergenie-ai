@@ -14,10 +14,10 @@ from pydantic import SecretStr
 from app.core.config import Settings
 from app.core.logging import LoggingConfigurator
 from app.enums.failure_reason import FailureReason
-from app.llm.call_record import CallRecord
 from app.llm.chat_model_factory import ChatModelFactory
 from app.llm.errors import ModelCallError
 from app.llm.model_client import ModelAnswer, ModelClient
+from app.models.call_record import CallRecord
 from app.models.plan import DayPlan
 from tests.llm_data import QUESTION, VALID, make_record
 

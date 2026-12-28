@@ -1,5 +1,3 @@
-from dataclasses import dataclass
-
 from langchain_core.messages.ai import UsageMetadata
 from pydantic import BaseModel
 
@@ -34,11 +32,3 @@ class CallRecord(BaseModel):
         reasoning = usage.get("output_token_details", {}).get("reasoning")
         if reasoning is not None:
             self.reasoning_tokens = (self.reasoning_tokens or 0) + reasoning
-
-
-@dataclass(frozen=True)
-class ModelResult[T: BaseModel]:
-    """A valid answer, and what it cost."""
-
-    value: T
-    record: CallRecord

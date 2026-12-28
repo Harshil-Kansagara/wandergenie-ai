@@ -10,8 +10,8 @@ from app.checks.known_places_check import KnownPlacesCheck
 from app.checks.plan_checker import PlanChecker
 from app.checks.plan_context import PlanContext
 from app.enums.failure_reason import FailureReason
-from app.llm.call_record import CallRecord
 from app.llm.errors import ModelCallError
+from app.models.call_record import CallRecord
 from app.models.plan import DayPlan, Problem
 from tests.agent_data import make_calls
 from tests.plan_data import make_context, make_place, make_stop

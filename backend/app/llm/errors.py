@@ -1,7 +1,7 @@
 import math
 
 from app.enums.failure_reason import FailureReason
-from app.llm.call_record import CallRecord
+from app.models.call_record import CallRecord
 
 
 class ModelCallError(Exception):

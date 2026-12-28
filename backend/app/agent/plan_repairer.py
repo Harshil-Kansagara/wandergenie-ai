@@ -4,8 +4,8 @@ from app.agent.day_planner import DayPlanner
 from app.checks.cost_estimator import CostEstimator
 from app.checks.plan_checker import PlanChecker
 from app.checks.plan_context import PlanContext
-from app.llm.call_record import CallRecord
 from app.llm.errors import ModelCallError
+from app.models.call_record import CallRecord
 from app.models.plan import DayPlan, Problem
 
 

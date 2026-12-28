@@ -10,10 +10,10 @@ from pydantic import BaseModel
 
 from app.enums.failure_reason import FailureReason
 from app.llm.answer_schema import make_strict_schema
-from app.llm.call_record import CallRecord
 from app.llm.errors import ModelCallError
 from app.llm.model_profile import ModelProfile
 from app.llm.provider_errors import Failure, read_failure, read_rejected_answer
+from app.models.call_record import CallRecord
 
 MAX_TRIES = 3  # for each answer
 SECONDS_BEFORE_RETRY = (1, 2)  # when the provider does not say how long to wait

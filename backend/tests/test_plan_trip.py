@@ -9,7 +9,7 @@ import pytest
 
 from app.core.config import Settings
 from app.enums.diet import Diet
-from app.llm.call_record import CallRecord
+from app.models.call_record import CallRecord
 from app.models.plan import DayPlan
 from app.models.trip import TripRequest
 from scripts import goa_sample, plan_trip

@@ -98,3 +98,14 @@ def test_only_optional_details_can_be_skipped(changes: dict[str, Any], expected:
 def test_confirmation_shows_the_place_the_days_and_the_weekday(days: int, expected: str) -> None:
     text = QUESTIONS.write_confirmation(TripRequest(**(COMPLETE | {"days": days})), GOA)
     assert text == f"Goa, India, {expected} Sunday 10 January 2027. Is this right?"
+
+
+def test_confirmation_explains_a_name_the_user_did_not_type() -> None:
+    ooty = GOA.model_copy(update={"full_name": "Udhagamandalam, TN, India"})
+    text = QUESTIONS.write_confirmation(TripRequest(**(COMPLETE | {"destination": "Ooty"})), ooty)
+    assert text.startswith('We found "Ooty" as Udhagamandalam, TN, India. 3 days from')
+
+
+def test_confirmation_ignores_capitals_in_the_name() -> None:
+    text = QUESTIONS.write_confirmation(TripRequest(**(COMPLETE | {"destination": "goa"})), GOA)
+    assert text.startswith("Goa, India, 3 days")

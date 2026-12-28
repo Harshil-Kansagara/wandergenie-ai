@@ -1,0 +1,170 @@
+"""The script with MODEL=fake: a whole trip without a key or network."""
+
+import asyncio
+from datetime import timedelta
+from typing import Any, NoReturn
+
+import httpx
+import pytest
+
+from app.core.config import Settings
+from app.llm.call_record import CallRecord
+from app.models.plan import DayPlan
+from app.models.trip import TripRequest
+from scripts import goa_sample, plan_trip
+from tests.agent_data import make_problem, make_state
+from tests.plan_data import START, make_stop
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse(*_: Any, **__: Any) -> NoReturn:
+        raise AssertionError("the network was used")
+
+    monkeypatch.setattr(httpx.AsyncClient, "send", refuse)
+
+
+def run(settings: Settings, *typed: str) -> list[str]:
+    """Type these lines, and return the questions they answered."""
+    lines, asked = list(typed), []
+
+    def ask(prompt: str) -> str:
+        asked.append(prompt)
+        return lines.pop(0)
+
+    asyncio.run(plan_trip.run(settings, "A weekend in Goa", ask))
+    assert lines == []
+    return asked
+
+
+def test_whole_trip_with_a_repair(settings: Settings, capsys: pytest.CaptureFixture[str]) -> None:
+    run(settings, "15000", "")
+    output = capsys.readouterr().out
+    in_order = [
+        "Read your request",
+        "your budget",
+        "Found Goa, India",
+        "Is this right?",
+        "Found 10 places, and the weather for 2 days",
+        "Planned day 1",
+        "Planned day 2",
+        "1 error\n",
+        "is closed",
+        "Repaired the plan",
+        "no errors",
+        "Day 1, Saturday",
+        "21 to 32 °C, 0 mm of rain",
+        "Gratitude Cafe",
+        "Day 2, Sunday",
+        "Please note:",
+        "Estimated cost: about ₹",
+        "of your ₹15,000",
+        "Requests: 5",
+        "Errors in the first check: 1",
+        "Repair rounds: 1",
+        "OpenStreetMap",
+    ]
+    position = 0
+    for text in in_order:
+        position = output.find(text, position)
+        assert position >= 0, f"missing or too early: {text}"
+    assert "Not solved" not in output
+
+
+def test_enter_skips_the_question_and_confirms_the_place(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    prompts = run(settings, "", "")
+    assert ["skip" in prompts[0], "yes" in prompts[1]] == [True, True]
+    assert "Requests: 4" in capsys.readouterr().out  # skipping costs no request
+
+
+def test_another_place_can_be_typed(settings: Settings, capsys: pytest.CaptureFixture[str]) -> None:
+    prompts = run(settings, "", "Atlantis", "Goa", "")
+    assert "yes" not in prompts[2]  # there is no place to confirm
+    assert "was not found" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("typed", ["yes", "Y", " Yes ", "ok"])
+def test_yes_is_not_a_place(
+    settings: Settings, capsys: pytest.CaptureFixture[str], typed: str
+) -> None:
+    run(settings, "", typed)
+    assert "Planned day 2" in capsys.readouterr().out
+
+
+def test_no_asks_for_another_place(settings: Settings, capsys: pytest.CaptureFixture[str]) -> None:
+    prompts = run(settings, "", "no", "", "yes", "Goa", "yes")
+    assert prompts[2:5] == ["Another place: "] * 3  # until a place is typed
+    output = capsys.readouterr().out
+    assert "was not found" not in output
+    assert "Planned day 2" in output
+
+
+@pytest.mark.parametrize("weekday", range(7))
+def test_sample_starts_on_the_next_saturday(weekday: int) -> None:
+    today = START + timedelta(days=weekday)  # START is a Monday
+    saturday = goa_sample.find_weekend(today)
+    assert saturday.weekday() == goa_sample.SATURDAY
+    assert 1 <= (saturday - today).days <= 7
+
+
+# What is shown when something went wrong
+
+
+def test_plan_shows_the_failure_and_what_is_not_solved() -> None:
+    state = make_state(
+        failure="The daily limit is reached.",
+        request=TripRequest(start_date=START, days=1),
+        location=goa_sample.GOA,
+        days=[DayPlan(date=START, stops=[make_stop("node/99")])],
+        problems=[make_problem("warning", day=None), make_problem("error", day=1)],
+    )
+    text = plan_trip.write_plan(state)
+    assert "stopped early: The daily limit is reached." in text
+    assert "Unknown place" in text
+    assert "Not solved:\n- Day 1: Closed." in text
+    assert "Please note:\n- Closed." in text
+
+
+def test_day_without_a_forecast_says_so() -> None:
+    state = make_state(
+        request=TripRequest(start_date=START, days=1),
+        days=[DayPlan(date=START, stops=[])],
+        location=goa_sample.GOA,
+    )
+    assert "no forecast yet" in plan_trip.write_plan(state)
+    assert "Estimated cost" not in plan_trip.write_plan(state)  # the group size is unknown
+
+
+def test_estimated_cost_without_a_budget() -> None:
+    state = make_state(
+        request=TripRequest(start_date=START, days=1, travellers=2),
+        days=[DayPlan(date=START, stops=[])],
+        location=goa_sample.GOA,
+    )
+    assert "about ₹1,200 for food" in plan_trip.write_plan(state)  # ₹600 for each person
+
+
+def test_cost_adds_up_all_calls() -> None:
+    values = {"provider": "groq", "model": "m", "answer_type": "DayDraft"}
+    calls = [
+        CallRecord(**values, input_tokens=900, output_tokens=300, seconds=1.5, requests=1),
+        CallRecord(**values, input_tokens=1_100, output_tokens=None, seconds=2, requests=2),
+        CallRecord(**values, waited_seconds=4, requests=1),  # a failed call without numbers
+    ]
+    text = plan_trip.write_cost(make_state(calls=calls))
+    assert "Requests: 4" in text
+    assert "2,000 in, 300 out" in text
+    assert "3.5 s, and 4.0 s waiting" in text
+
+
+def test_missing_token_numbers_are_not_shown_as_zero() -> None:
+    call = CallRecord(provider="fake", model="fake", answer_type="DayDraft", requests=1)
+    assert "Tokens: not reported" in plan_trip.write_cost(make_state(calls=[call]))
+
+
+def test_missing_key_gives_a_short_error(settings: Settings) -> None:
+    real_model = settings.model_copy(update={"model": "groq:openai/gpt-oss-120b"})
+    with pytest.raises(SystemExit, match="GROQ_API_KEY"):
+        run(real_model)

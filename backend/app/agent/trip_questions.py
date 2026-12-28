@@ -35,6 +35,12 @@ class TripQuestions:
         """Ask if this is the right place and date, before any planning is paid for."""
         days = "1 day" if request.days == 1 else f"{request.days} days"
         start = write_date(request.date_of(1))
+        # The map can know a place by another name, such as Udhagamandalam for Ooty.
+        typed = (request.destination or "").strip()
+        if typed.casefold() not in location.full_name.casefold():
+            return (
+                f'We found "{typed}" as {location.full_name}. {days} from {start}. Is this right?'
+            )
         return f"{location.full_name}, {days} from {start}. Is this right?"
 
     def _required(self, request: TripRequest) -> list[str]:

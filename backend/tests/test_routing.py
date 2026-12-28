@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 
@@ -9,9 +9,11 @@ from app.agent.routing import (
     route_after_draft,
     route_after_travel_data,
     route_after_understand,
+    route_start,
 )
 from app.models.trip import TripRequest
-from tests.helpers.agent_data import make_calls, make_problem, make_state
+from app.models.trip_failure import StartStep, TripFailure
+from tests.helpers.agent_data import make_calls, make_failure, make_problem, make_state
 
 ERROR = make_problem("error")
 WARNING = make_problem("warning")
@@ -58,7 +60,9 @@ def test_error_is_repaired_while_tries_are_left(changes: dict[str, Any]) -> None
         # A round adds several calls, so the number can be passed without being hit exactly.
         pytest.param({"calls": make_calls("DayRepair", MAX_DAY_REPAIRS + 1)}, id="over the limit"),
         pytest.param({"last_repair_helped": False}, id="last round did not help"),
-        pytest.param({"failure": "The daily limit is reached."}, id="planning failed"),
+        pytest.param(
+            {"failure": make_failure("The daily limit is reached.")}, id="planning failed"
+        ),
     ],
 )
 def test_plan_with_an_error_is_finished(changes: dict[str, Any]) -> None:
@@ -71,7 +75,7 @@ def test_plan_with_an_error_is_finished(changes: dict[str, Any]) -> None:
     [
         ({}, "find_location"),
         ({"question": "When do you start?"}, "ask"),
-        ({"failure": "The model failed."}, "finish"),
+        ({"failure": make_failure("The model failed.")}, "finish"),
     ],
 )
 def test_route_after_understand(changes: dict[str, Any], expected: str) -> None:
@@ -83,7 +87,7 @@ def test_route_after_understand(changes: dict[str, Any], expected: str) -> None:
     [
         ({}, "draft_day"),
         ({"question": "No places were found."}, "confirm"),
-        ({"failure": "The place search failed."}, "finish"),
+        ({"failure": make_failure("The place search failed.")}, "finish"),
     ],
 )
 def test_route_after_travel_data(changes: dict[str, Any], expected: str) -> None:
@@ -95,10 +99,15 @@ def test_route_after_travel_data(changes: dict[str, Any], expected: str) -> None
     [
         (1, None, "draft_day"),
         (3, None, "check"),
-        (0, "The model failed.", "finish"),
-        (2, "The model failed.", "check"),
+        (0, make_failure(), "finish"),
+        (2, make_failure(), "check"),
     ],
 )
-def test_route_after_draft(done: int, failure: str | None, expected: str) -> None:
+def test_route_after_draft(done: int, failure: TripFailure | None, expected: str) -> None:
     state = make_state(request=TripRequest(days=3), days=["a day"] * done, failure=failure)
     assert route_after_draft(state) == expected
+
+
+@pytest.mark.parametrize("step", get_args(StartStep))
+def test_run_begins_at_the_saved_step(step: StartStep) -> None:
+    assert route_start(make_state(start_at=step)) == step

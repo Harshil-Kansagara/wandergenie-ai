@@ -1,9 +1,15 @@
 from typing import Literal
 
 from app.agent.state import TripState
+from app.models.trip_failure import StartStep
 
 MAX_REPAIRS = 3  # rounds
 MAX_DAY_REPAIRS = 9  # for the whole trip, because each one is a model call
+
+
+def route_start(state: TripState) -> StartStep:
+    """Begin a new trip at the first step, and a trip that stopped at the step that failed."""
+    return state["start_at"]
 
 
 def route_after_understand(state: TripState) -> Literal["ask", "find_location", "finish"]:

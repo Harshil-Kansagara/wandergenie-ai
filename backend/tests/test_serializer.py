@@ -13,8 +13,9 @@ from app.models.conversation import DetailsReply, PlaceReply, Question
 from app.models.health_status import HealthStatus
 from app.models.plan import DayPlan
 from app.models.trip import TripRequest
-from tests.helpers.agent_data import make_problem, make_state
+from tests.helpers.agent_data import make_failure, make_problem, make_state
 from tests.helpers.plan_data import GOA, START, make_place, make_stop, make_weather
+from tests.helpers.trip_data import NOW
 
 
 def save_and_load[T](value: T) -> T:
@@ -39,6 +40,7 @@ def test_full_state_is_the_same_after_loading(caplog: pytest.LogCaptureFixture) 
         problems=[make_problem("error")],
         first_errors=[make_problem("error")],
         calls=[record],
+        failure=make_failure(retry_at=NOW),
     )
     loaded = save_and_load(state)
 

@@ -6,7 +6,7 @@ from langgraph.graph import END, START, StateGraph
 
 from app.agent.state import TripState
 from app.models.daily_weather import DailyWeather
-from tests.helpers.agent_data import make_calls, make_problem, make_state
+from tests.helpers.agent_data import make_calls, make_failure, make_problem, make_state
 
 
 def run_one_node(start: TripState, update: dict[str, Any]) -> dict[str, Any]:
@@ -53,4 +53,5 @@ def test_new_value_replaces_the_old_one(field: str, old: Any, new: Any) -> None:
 
 def test_other_fields_do_not_change() -> None:
     start = make_state(repairs=1, calls=make_calls("DayDraft", 3))
-    assert run_one_node(start, {"failure": "Stopped."}) == start | {"failure": "Stopped."}
+    change = {"failure": make_failure()}
+    assert run_one_node(start, change) == start | change

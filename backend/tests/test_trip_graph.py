@@ -13,6 +13,7 @@ from app.agent.state import TripState
 from app.enums.diet import Diet
 from app.models.conversation import DetailsReply, PlaceReply, Question
 from app.models.daily_weather import DailyWeather
+from app.models.trip_failure import TripFailure
 from tests.helpers.agent_data import make_state
 from tests.helpers.plan_data import GOA
 from tests.helpers.trip_data import (
@@ -115,7 +116,7 @@ def test_failure_to_understand_ends_the_trip() -> None:
     trip = Trip(understand=[BROKEN])
     state = trip.start()
     assert trip.question is None
-    assert "cannot be used" in state["failure"]
+    assert "cannot be used" in state["failure"].message
     assert call_types(state) == ["TripRequest"]  # a failed call is paid for too
 
 
@@ -256,7 +257,10 @@ def test_location_without_places_asks_for_another_one() -> None:
 def test_failed_place_search_ends_the_trip() -> None:
     trip = Trip(places_fail=True)
     state = trip.plan()
-    assert (trip.question, state["failure"]) == (None, "The place search failed.")
+    assert trip.question is None
+    assert state["failure"] == TripFailure(
+        message="The place search failed.", step="get_travel_data"
+    )
     assert call_types(state) == ["TripRequest"]
 
 
@@ -292,7 +296,7 @@ def test_no_sight_is_on_two_days() -> None:
 def test_failure_halfway_keeps_the_finished_days() -> None:
     state = Trip(drafts=[day(1, errors=1), BROKEN]).plan()
     assert planned(state) == [stop_ids(1, errors=1)]
-    assert "cannot be used" in state["failure"]
+    assert "cannot be used" in state["failure"].message
     assert [problem.check for problem in state["problems"]] == ["known_places"]
     assert call_types(state) == ["TripRequest", "DayDraft", "DayDraft"]  # and no repair
 
@@ -300,7 +304,7 @@ def test_failure_halfway_keeps_the_finished_days() -> None:
 def test_failure_on_the_first_day_ends_without_a_check() -> None:
     state = Trip(drafts=[BROKEN]).plan()
     assert (state["days"], state["first_errors"]) == ([], None)
-    assert "cannot be used" in state["failure"]
+    assert "cannot be used" in state["failure"].message
 
 
 # Repairs
@@ -340,7 +344,7 @@ def test_worse_repair_is_not_kept_and_ends_the_repairs() -> None:
 def test_failure_while_repairing_keeps_the_plan() -> None:
     state = Trip(drafts=[day(1), day(2, errors=1)], repairs=[BROKEN]).plan()
     assert planned(state) == [stop_ids(1), stop_ids(2, errors=1)]
-    assert "cannot be used" in state["failure"]
+    assert "cannot be used" in state["failure"].message
     assert call_types(state).count("DayRepair") == 1
 
 

@@ -12,13 +12,14 @@ import logging
 import math
 import sys
 from collections.abc import Callable
-from datetime import date
+from datetime import UTC, date, datetime
 
 import httpx
 from langgraph.checkpoint.memory import InMemorySaver
 
 from app.agent.day_planner import DayPlanner
 from app.agent.day_prompt_writer import DayPromptWriter
+from app.agent.failure_text import write_failure
 from app.agent.place_picker import PlacePicker
 from app.agent.plan_repairer import PlanRepairer
 from app.agent.prompts import write_date
@@ -91,6 +92,7 @@ def create_agent(
         planner=planner,
         checker=checker,
         repairer=PlanRepairer(planner, checker, estimator),
+        now=lambda: datetime.now(UTC),
     )
     return TripAgent(graph, InMemorySaver(serde=make_serializer()))
 
@@ -179,7 +181,8 @@ def write_plan(state: TripState) -> str:
     """Return the days, and what the user should know about them."""
     lines: list[str] = []
     if state["failure"]:
-        lines.append(f"\nPlanning stopped early: {state['failure']}")
+        reason = write_failure(state["failure"], datetime.now(UTC), is_saved=False)
+        lines.append(f"\nPlanning stopped early: {reason}")
 
     forecast = {weather.date: weather for weather in state["forecast"]}
     for number, day in enumerate(state["days"], start=1):

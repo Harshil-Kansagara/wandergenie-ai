@@ -10,6 +10,7 @@ from app.models.location import Location
 from app.models.place import Place
 from app.models.plan import DayPlan, Problem
 from app.models.trip import TripRequest
+from app.models.trip_failure import StartStep, TripFailure
 
 
 class TripState(TypedDict):
@@ -18,6 +19,9 @@ class TripState(TypedDict):
     A node returns only the fields it changes. A new value replaces the old one, except in
     conversation and calls, where new items are added to the end.
     """
+
+    # Where the next run begins. Only TripAgent changes it.
+    start_at: StartStep
 
     conversation: Annotated[list[BaseMessage], add_messages]
     question: str | None
@@ -35,4 +39,4 @@ class TripState(TypedDict):
     last_repair_helped: bool | None
 
     calls: Annotated[list[CallRecord], operator.add]
-    failure: str | None
+    failure: TripFailure | None

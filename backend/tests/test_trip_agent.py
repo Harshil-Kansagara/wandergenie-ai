@@ -1,10 +1,13 @@
 import asyncio
+from datetime import timedelta
 from uuid import UUID
 
+import groq
+import httpx
 import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 
-from app.agent.errors import TripNotFoundError, UnexpectedReplyError
+from app.agent.errors import CannotResumeError, TripNotFoundError, UnexpectedReplyError
 from app.agent.serializer import make_serializer
 from app.agent.trip_agent import SavedTrip, TripAgent, TripStep
 from app.models.conversation import DetailsReply, PlaceReply
@@ -13,6 +16,7 @@ from tests.helpers.plan_data import GOA
 from tests.helpers.trip_data import (
     BROKEN,
     CONFIRM,
+    NOW,
     SKIP,
     TripWorld,
     call_types,
@@ -21,6 +25,14 @@ from tests.helpers.trip_data import (
     stop_ids,
     understood,
 )
+
+
+@pytest.fixture
+def rate_limit() -> groq.RateLimitError:
+    """The daily limit of Groq, which is free again in two hours."""
+    request = httpx.Request("POST", "https://example.com")
+    response = httpx.Response(429, headers={"retry-after": "7200"}, request=request)
+    return groq.RateLimitError("limit", response=response, body=None)
 
 
 def make_agent(world: TripWorld, checkpointer: InMemorySaver | None = None) -> TripAgent:
@@ -39,6 +51,25 @@ def reply(agent: TripAgent, trip_id: str, answer: DetailsReply | PlaceReply) -> 
         return [step async for step in agent.reply(trip_id, answer)]
 
     return asyncio.run(run())
+
+
+def resume(agent: TripAgent, trip_id: str) -> list[TripStep]:
+    async def run() -> list[TripStep]:
+        return [step async for step in agent.resume(trip_id)]
+
+    return asyncio.run(run())
+
+
+def stop_after(agent: TripAgent, trip_id: str, node: str) -> None:
+    """Confirm the trip, and close the connection when this node has finished."""
+
+    async def run() -> None:
+        steps = agent.reply(trip_id, CONFIRM)
+        async for step in steps:
+            if step.node == node:
+                await steps.aclose()
+
+    asyncio.run(run())
 
 
 def read(agent: TripAgent, trip_id: str) -> SavedTrip:
@@ -186,3 +217,116 @@ def test_wrong_kind_of_reply_changes_nothing(
     assert read(agent, trip_id) == before
     assert reply(agent, trip_id, right) != []
     assert call_types(read(agent, trip_id).state)[0] == "TripRequest"
+
+
+# Continuing a trip that stopped halfway
+
+THREE_DAYS = understood(days=3)
+
+
+def test_trip_that_failed_on_day_2_continues_with_day_2() -> None:
+    drafts = [day(1), BROKEN, BROKEN, day(2), day(3)]  # two bad answers are one failed call
+    world = TripWorld(understand=[THREE_DAYS], drafts=drafts)
+    agent = make_agent(world)
+    trip_id = start(agent)[0].trip_id
+    reply(agent, trip_id, CONFIRM)
+    stopped = read(agent, trip_id)
+    assert (planned(stopped.state), stopped.is_unfinished) == ([stop_ids(1)], True)
+
+    steps = resume(agent, trip_id)
+    assert nodes(steps) == ["draft_day", "draft_day", "check"]
+    trip = read(agent, trip_id)
+    assert planned(trip.state) == [stop_ids(1), stop_ids(2), stop_ids(3)]
+    assert (trip.state["failure"], trip.is_unfinished) == (None, False)
+    assert call_types(trip.state) == ["TripRequest", *["DayDraft"] * 4]  # with the failed one
+    assert world.places.searched == ["Goa"]
+
+
+def test_first_errors_are_about_the_whole_plan_after_a_failure() -> None:
+    """The part of the plan that was done is checked too, but it does not count."""
+    drafts = [day(1), BROKEN, BROKEN, day(2, errors=1)]
+    agent = make_agent(TripWorld(drafts=drafts, repairs=[day(2)]))
+    trip_id = start(agent)[0].trip_id
+    reply(agent, trip_id, CONFIRM)
+    resume(agent, trip_id)
+    state = read(agent, trip_id).state
+    assert [problem.day for problem in state["first_errors"]] == [2]
+    assert state["problems"] == []
+
+
+@pytest.mark.parametrize("node", ["get_travel_data", "draft_day"])
+def test_trip_continues_after_a_lost_connection(node: str) -> None:
+    world = TripWorld()
+    checkpointer = InMemorySaver(serde=make_serializer())
+    trip_id = start(make_agent(world, checkpointer))[0].trip_id
+    stop_after(make_agent(world, checkpointer), trip_id, node)
+
+    agent = make_agent(world, checkpointer)
+    assert read(agent, trip_id).is_unfinished
+    resume(agent, trip_id)
+    assert planned(read(agent, trip_id).state) == [stop_ids(1), stop_ids(2)]
+    assert len(world.places.diets) == 1  # the places are not searched again
+
+
+def test_failure_to_understand_can_be_tried_again() -> None:
+    agent = make_agent(TripWorld(understand=[BROKEN, BROKEN, understood()]))
+    trip_id = start(agent)[0].trip_id
+    assert nodes(resume(agent, trip_id)) == ["understand", "find_location"]
+    trip = read(agent, trip_id)
+    assert (trip.question.kind, trip.is_unfinished) == ("place", False)
+    assert [message.text for message in trip.state["conversation"]] == ["2 days in Goa"]
+
+
+def test_failed_place_search_can_be_tried_again() -> None:
+    world = TripWorld(places_fail=True)
+    agent = make_agent(world)
+    trip_id = start(agent)[0].trip_id
+    reply(agent, trip_id, CONFIRM)
+    world.places.fail = False
+    assert nodes(resume(agent, trip_id))[0] == "get_travel_data"
+    assert len(read(agent, trip_id).state["days"]) == 2
+
+
+def test_failed_repair_can_be_tried_again() -> None:
+    drafts = [day(1), day(2, errors=1)]
+    agent = make_agent(TripWorld(drafts=drafts, repairs=[BROKEN, BROKEN, day(2)]))
+    trip_id = start(agent)[0].trip_id
+    reply(agent, trip_id, CONFIRM)
+    assert nodes(resume(agent, trip_id)) == ["check", "repair", "check"]
+    assert read(agent, trip_id).state["problems"] == []
+
+
+def test_trip_can_fail_again() -> None:
+    agent = make_agent(TripWorld(drafts=[day(1), BROKEN]))
+    trip_id = start(agent)[0].trip_id
+    reply(agent, trip_id, CONFIRM)
+    resume(agent, trip_id)
+    trip = read(agent, trip_id)
+    assert trip.is_unfinished
+    assert planned(trip.state) == [stop_ids(1)]
+
+
+def test_failure_says_when_to_continue(rate_limit: Exception) -> None:
+    agent = make_agent(TripWorld(drafts=[day(1), rate_limit]))
+    trip_id = start(agent)[0].trip_id
+    reply(agent, trip_id, CONFIRM)
+    failure = read(agent, trip_id).state["failure"]
+    assert (failure.step, failure.retry_at) == ("draft_day", NOW + timedelta(hours=2))
+
+
+def test_only_a_trip_that_stopped_halfway_can_be_resumed() -> None:
+    agent = make_agent(TripWorld())
+    with pytest.raises(TripNotFoundError):
+        resume(agent, "unknown")
+
+    trip_id = start(agent)[0].trip_id
+    waiting = read(agent, trip_id)
+    with pytest.raises(CannotResumeError, match="waiting for your answer"):
+        resume(agent, trip_id)
+    assert read(agent, trip_id) == waiting
+
+    reply(agent, trip_id, CONFIRM)
+    finished = read(agent, trip_id)
+    with pytest.raises(CannotResumeError, match="already finished"):
+        resume(agent, trip_id)
+    assert read(agent, trip_id) == finished

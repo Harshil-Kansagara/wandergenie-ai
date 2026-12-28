@@ -9,11 +9,12 @@ from langchain_core.messages import HumanMessage
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.types import Command
 
-from app.agent.errors import TripNotFoundError, UnexpectedReplyError
+from app.agent.errors import CannotResumeError, TripNotFoundError, UnexpectedReplyError
 from app.agent.state import TripState
 from app.agent.trip_graph import TripGraph
 from app.models.conversation import DetailsReply, PlaceReply, Question
 from app.models.trip import TripRequest
+from app.models.trip_failure import TripFailure
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +37,8 @@ class SavedTrip:
     state: TripState
     # None when the trip is not waiting for the user.
     question: Question | None
+    # It stopped halfway, or it is still running. resume continues it.
+    is_unfinished: bool
 
 
 class TripAgent:
@@ -52,6 +55,7 @@ class TripAgent:
         trip_id = str(uuid4())
 
         state: TripState = {
+            "start_at": "understand",
             "conversation": [HumanMessage(content=words)],
             "question": None,
             "request": TripRequest(),
@@ -94,6 +98,24 @@ class TripAgent:
         async for step in self._run(trip_id, Command(resume=reply)):
             yield step
 
+    async def resume(self, trip_id: str) -> AsyncIterator[TripStep]:
+        """Continue a trip that stopped halfway. Finished steps are kept and not paid for again.
+
+        Raises TripNotFoundError, or CannotResumeError if the trip is waiting for an answer or is
+        finished. The trip does not change then.
+        """
+        saved = await self.read(trip_id)
+        if saved.question is not None:
+            raise CannotResumeError("This trip is waiting for your answer.")
+        if not saved.is_unfinished:
+            raise CannotResumeError("This trip is already finished.")
+
+        failure = saved.state["failure"]
+        # LangGraph can only continue a run that was interrupted. After a failure that we caught,
+        # the run is over, so a new one begins at the step that failed.
+        async for step in self._run(trip_id, self._start_again(failure) if failure else None):
+            yield step
+
     async def read(self, trip_id: str) -> SavedTrip:
         """Return a trip without running anything. Raises TripNotFoundError."""
         config = {
@@ -116,12 +138,24 @@ class TripAgent:
             trip_id=trip_id,
             state=snapshot.values,
             question=question,
+            is_unfinished=question is None
+            and (bool(snapshot.next) or snapshot.values["failure"] is not None),
         )
+
+    def _start_again(self, failure: TripFailure) -> dict[str, Any]:
+        changes: dict[str, Any] = {
+            "start_at": failure.step,
+            "failure": None,
+            "last_repair_helped": None,  # the round that failed says nothing about the next one
+        }
+        if failure.step == "draft_day":
+            changes["first_errors"] = None  # they were about only a part of the plan
+        return changes
 
     async def _run(
         self,
         trip_id: str,
-        input: dict[str, Any] | Command,
+        input: dict[str, Any] | Command | None,
     ) -> AsyncIterator[TripStep]:
         config = {
             "configurable": {
@@ -135,6 +169,8 @@ class TripAgent:
             config=config,
             stream_mode=["updates"],
             version="v2",
+            # Save each step before the next one starts, so that a crash cannot lose it.
+            durability="sync",
         ):
             for node, changes in part["data"].items():
                 if node == "__interrupt__":

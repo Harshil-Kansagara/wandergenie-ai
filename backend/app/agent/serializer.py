@@ -10,6 +10,7 @@ from app.models.location import BoundingBox, Location
 from app.models.place import Place
 from app.models.plan import DayPlan, Problem, Stop
 from app.models.trip import TripRequest
+from app.models.trip_failure import TripFailure
 
 
 def make_serializer() -> JsonPlusSerializer:
@@ -35,5 +36,6 @@ def make_serializer() -> JsonPlusSerializer:
             Question,
             DetailsReply,
             PlaceReply,
+            TripFailure,
         ]
     )

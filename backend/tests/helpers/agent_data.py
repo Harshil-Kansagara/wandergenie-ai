@@ -6,11 +6,13 @@ from app.agent.state import TripState
 from app.models.call_record import CallRecord
 from app.models.plan import Problem
 from app.models.trip import TripRequest
+from app.models.trip_failure import TripFailure
 
 
 def make_state(**changes: Any) -> TripState:
     """Return a trip that has just started, with these changes."""
     state: dict[str, Any] = {
+        "start_at": "understand",
         "conversation": [],
         "question": None,
         "request": TripRequest(),
@@ -32,6 +34,10 @@ def make_state(**changes: Any) -> TripState:
 
 def make_problem(severity: Literal["error", "warning"], day: int | None = 1) -> Problem:
     return Problem(day=day, check="opening_hours", message="Closed.", severity=severity)
+
+
+def make_failure(message: str = "The model failed.", **values: Any) -> TripFailure:
+    return TripFailure(**{"message": message, "step": "draft_day"} | values)
 
 
 def make_calls(answer_type: str, count: int) -> list[CallRecord]:

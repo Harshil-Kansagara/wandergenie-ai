@@ -135,7 +135,7 @@ def test_failure_keeps_the_days_repaired_before_it() -> None:
     result, _ = run(planner, ["bad"], ["bad"], ["bad"])
     assert ids(result) == [["free0"], ["bad"], ["bad"]]
     assert result.helped is True
-    assert result.failure == LIMIT.user_message
+    assert result.failure is LIMIT
     assert result.calls[-1] is LIMIT.record
     assert len(result.calls) == 2
     assert [day for day, _ in planner.asked] == [1, 2]

@@ -1,7 +1,7 @@
 """Real agent classes with a fake model and in-memory travel data, for a trip to Goa."""
 
 import json
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
 
 from app.agent.day_planner import DayPlanner
@@ -39,6 +39,7 @@ EMPTY_TOWN = GOA.model_copy(update={"name": "Empty", "full_name": "Empty, India"
 PLACES = [make_place(f"{day}{letter}") for day in range(1, 15) for letter in "abc"] + [
     make_place(name, kind="restaurant") for name in ("lunch", "dinner")
 ]
+NOW = datetime(2027, 1, 3, 12, tzinfo=UTC)
 BROKEN = "not JSON"  # the model fails after two answers like this
 CONFIRM = PlaceReply(new_destination=None)
 SKIP = DetailsReply(text=None)
@@ -78,7 +79,7 @@ class PlacesForTest(InMemoryPlaceSource):
     def __init__(self, fail: bool) -> None:
         locations = {"goa": GOA, "jaipur": JAIPUR, "empty": EMPTY_TOWN}
         super().__init__(locations, {"goa": PLACES, "j": PLACES})
-        self._fail = fail
+        self.fail = fail
         self.searched: list[str] = []
         self.diets: list[set[Diet] | None] = []
 
@@ -88,7 +89,7 @@ class PlacesForTest(InMemoryPlaceSource):
 
     async def find_places(self, location: Location, diet: set[Diet] | None = None) -> list[Place]:
         self.diets.append(diet)
-        if self._fail:
+        if self.fail:
             raise TravelDataError("The place search failed.")
         return await super().find_places(location, diet)
 
@@ -103,9 +104,9 @@ class TripWorld:
 
     def __init__(
         self,
-        understand: list[str] | None = None,
-        drafts: list[str] | None = None,
-        repairs: list[str] | None = None,
+        understand: list[str | Exception] | None = None,
+        drafts: list[str | Exception] | None = None,
+        repairs: list[str | Exception] | None = None,
         places_fail: bool = False,
         weather_fails: bool = False,
     ) -> None:
@@ -133,6 +134,7 @@ class TripWorld:
             planner=planner,
             checker=checker,
             repairer=PlanRepairer(planner, checker, estimator),
+            now=lambda: NOW,
         )
 
 

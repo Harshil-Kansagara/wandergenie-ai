@@ -17,7 +17,7 @@ from app.models.call_record import CallRecord
 from app.models.plan import DayPlan
 from app.models.trip import TripRequest
 from scripts import goa_sample, plan_trip
-from tests.helpers.agent_data import make_problem, make_state
+from tests.helpers.agent_data import make_failure, make_problem, make_state
 from tests.helpers.plan_data import START, make_stop
 from tests.helpers.trip_data import TripWorld, understood
 
@@ -146,7 +146,7 @@ def test_sample_starts_on_the_next_saturday(weekday: int) -> None:
 
 def test_plan_shows_the_failure_and_what_is_not_solved() -> None:
     state = make_state(
-        failure="The daily limit is reached.",
+        failure=make_failure("The daily limit is reached."),
         request=TripRequest(start_date=START, days=1),
         location=goa_sample.GOA,
         days=[DayPlan(date=START, stops=[make_stop("node/99")])],

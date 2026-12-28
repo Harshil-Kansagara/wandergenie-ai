@@ -19,8 +19,8 @@ class RepairRound:
     days: list[DayPlan]
     helped: bool  # at least one day is better
     calls: list[CallRecord]
-    # Why the round stopped early, in words for the user.
-    failure: str | None = None
+    # Why the round stopped early.
+    failure: ModelCallError | None = None
 
 
 class PlanRepairer:
@@ -45,7 +45,7 @@ class PlanRepairer:
                 planned = await self._planner.repair(day_number, errors[day_number], context)
             except ModelCallError as error:
                 calls.append(error.record)
-                return RepairRound(context.days, helped, calls, error.user_message)
+                return RepairRound(context.days, helped, calls, error)
 
             calls += planned.calls
             days = list(context.days)

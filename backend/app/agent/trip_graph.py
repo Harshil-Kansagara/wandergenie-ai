@@ -1,4 +1,6 @@
 import logging
+from collections.abc import Callable
+from datetime import datetime, timedelta
 from typing import Any, Literal
 
 from langchain_core.messages import AIMessage, HumanMessage
@@ -16,6 +18,7 @@ from app.agent.routing import (
     route_after_draft,
     route_after_travel_data,
     route_after_understand,
+    route_start,
 )
 from app.agent.state import TripState
 from app.agent.trip_questions import TripQuestions
@@ -24,6 +27,7 @@ from app.checks.plan_context import PlanContext
 from app.llm.errors import ModelCallError
 from app.models.conversation import DetailsReply, PlaceReply, Question
 from app.models.plan import Problem
+from app.models.trip_failure import StartStep, TripFailure
 from app.travel.errors import TravelDataError
 from app.travel.place_source import PlaceSource
 from app.travel.weather_source import WeatherSource, pick_days
@@ -47,7 +51,9 @@ class TripGraph:
         planner: DayPlanner,
         checker: PlanChecker,
         repairer: PlanRepairer,
+        now: Callable[[], datetime],
     ) -> None:
+        """now: the time with a time zone."""
         self._reader = reader
         self._questions = questions
         self._place_source = place_source
@@ -55,6 +61,7 @@ class TripGraph:
         self._planner = planner
         self._checker = checker
         self._repairer = repairer
+        self._now = now
 
     def build(self, checkpointer: BaseCheckpointSaver) -> CompiledStateGraph:
         """Add the nodes, named like the methods below, and the edges.
@@ -72,7 +79,16 @@ class TripGraph:
         graph.add_node("check", self._check)
         graph.add_node("repair", self._repair)
 
-        graph.add_edge(START, "understand")
+        graph.add_conditional_edges(
+            START,
+            route_start,
+            {
+                "understand": "understand",
+                "get_travel_data": "get_travel_data",
+                "draft_day": "draft_day",
+                "check": "check",
+            },
+        )
 
         graph.add_conditional_edges(
             "understand",
@@ -131,7 +147,7 @@ class TripGraph:
         try:
             result = await self._reader.read(state["conversation"], state["request"])
         except ModelCallError as error:
-            return {"failure": error.user_message, "calls": [error.record]}
+            return {"failure": self._stop_at("understand", error), "calls": [error.record]}
 
         question = self._questions.find_missing(result.value, already_asked)
 
@@ -250,7 +266,7 @@ class TripGraph:
                 state["request"].diet,
             )
         except TravelDataError as error:
-            return {"failure": str(error)}
+            return {"failure": TripFailure(message=str(error), step="get_travel_data")}
 
         if not places:
             return {
@@ -289,7 +305,7 @@ class TripGraph:
             planned = await self._planner.draft(day_number, context)
         except ModelCallError as error:
             return {
-                "failure": error.user_message,
+                "failure": self._stop_at("draft_day", error),
                 "calls": [error.record],
             }
 
@@ -331,8 +347,15 @@ class TripGraph:
             "repairs": state["repairs"] + 1,
             "last_repair_helped": result.helped,
             "calls": result.calls,
-            "failure": result.failure,
+            # The check costs nothing, and it decides if more repairs are allowed.
+            "failure": self._stop_at("check", result.failure) if result.failure else None,
         }
+
+    def _stop_at(self, step: StartStep, error: ModelCallError) -> TripFailure:
+        """Say where to continue, and when if the provider asked us to wait."""
+        wait = error.retry_after
+        retry_at = None if wait is None else self._now() + timedelta(seconds=wait)
+        return TripFailure(message=str(error), step=step, retry_at=retry_at)
 
     def _log_check(self, problems: list[Problem]) -> None:
         failed = [problem.check for problem in problems if problem.severity == "error"]

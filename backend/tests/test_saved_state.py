@@ -13,6 +13,7 @@ from app.agent.trip_agent import TripAgent
 from app.models.location import Location
 from app.models.place import Place
 from app.models.plan import DayPlan, Stop
+from app.storage.trip_store import InMemoryTripStore
 from tests.helpers.agent_data import make_state
 from tests.helpers.plan_data import START
 from tests.helpers.saved_trips import load_old_trip, make_full_state
@@ -23,7 +24,7 @@ def test_finished_trip_of_the_first_version_can_be_read() -> None:
     async def run() -> None:
         saver = InMemorySaver(serde=make_serializer())
         await load_old_trip("finished", saver, "old")
-        trip = await TripAgent(TripWorld().graph, saver).read("old")
+        trip = await TripAgent(TripWorld().graph, saver, InMemoryTripStore()).read("old")
         assert planned(trip.state) == [stop_ids(1), stop_ids(2)]
         assert trip.state.keys() == make_state().keys()  # also the newer fields
         assert (trip.question, trip.is_unfinished) == (None, False)
@@ -35,7 +36,7 @@ def test_waiting_trip_of_the_first_version_can_be_continued() -> None:
     async def run() -> None:
         saver = InMemorySaver(serde=make_serializer())
         await load_old_trip("waiting", saver, "old")
-        agent = TripAgent(TripWorld().graph, saver)
+        agent = TripAgent(TripWorld().graph, saver, InMemoryTripStore())
         assert (await agent.read("old")).question.kind == "place"
 
         assert [step.node async for step in agent.reply("old", CONFIRM)][-1] == "check"
@@ -100,7 +101,7 @@ def test_unreadable_trip_is_never_opened_or_changed(action: str) -> None:
     async def run() -> None:
         saver = InMemorySaver(serde=make_serializer())
         world = TripWorld()
-        agent = TripAgent(world.graph, saver)
+        agent = TripAgent(world.graph, saver, InMemoryTripStore())
         trip_id = [step.trip_id async for step in agent.start("2 days in Goa")][0]
         config = {"configurable": {"thread_id": trip_id}}
         graph = world.graph.build(saver)

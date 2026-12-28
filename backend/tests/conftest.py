@@ -1,10 +1,13 @@
 import os
+from collections.abc import Iterator
 
 import pytest
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.core.config import Settings
+from scripts.setup_database import set_up
+from tests.helpers.database import make_schema
 
 DATABASE_URL = "postgresql://user:not-a-real-password@localhost:5432/unused"
 
@@ -33,3 +36,10 @@ def test_database_url() -> str:
 def settings() -> Settings:
     # _env_file=None keeps the developer's own .env out of the tests.
     return Settings(_env_file=None, app_env="local", database_url=DATABASE_URL)
+
+
+@pytest.fixture(scope="session")
+def database_url(test_database_url: str) -> Iterator[SecretStr]:
+    with make_schema(test_database_url) as url:
+        set_up(url)
+        yield url

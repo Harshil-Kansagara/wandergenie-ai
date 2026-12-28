@@ -11,6 +11,8 @@ from app.agent.errors import CannotResumeError, TripNotFoundError, UnexpectedRep
 from app.agent.serializer import make_serializer
 from app.agent.trip_agent import SavedTrip, TripAgent, TripStep
 from app.models.conversation import DetailsReply, PlaceReply
+from app.storage.errors import DatabaseError
+from app.storage.trip_store import InMemoryTripStore
 from tests.helpers.agent_data import make_state
 from tests.helpers.plan_data import GOA
 from tests.helpers.trip_data import (
@@ -35,8 +37,18 @@ def rate_limit() -> groq.RateLimitError:
     return groq.RateLimitError("limit", response=response, body=None)
 
 
-def make_agent(world: TripWorld, checkpointer: InMemorySaver | None = None) -> TripAgent:
-    return TripAgent(world.graph, checkpointer or InMemorySaver(serde=make_serializer()))
+def make_agent(
+    world: TripWorld,
+    checkpointer: InMemorySaver | None = None,
+    store: InMemoryTripStore | None = None,
+) -> TripAgent:
+    checkpointer = checkpointer or InMemorySaver(serde=make_serializer())
+    return TripAgent(world.graph, checkpointer, store or InMemoryTripStore())
+
+
+def find(store: InMemoryTripStore, trip_id: str) -> tuple[str, str]:
+    [trip] = asyncio.run(store.find([trip_id]))
+    return trip.title, trip.status
 
 
 def start(agent: TripAgent, words: str = "2 days in Goa") -> list[TripStep]:
@@ -330,3 +342,81 @@ def test_only_a_trip_that_stopped_halfway_can_be_resumed() -> None:
     with pytest.raises(CannotResumeError, match="already finished"):
         resume(agent, trip_id)
     assert read(agent, trip_id) == finished
+
+
+# The list of trips
+
+
+def test_list_follows_the_trip() -> None:
+    store = InMemoryTripStore()
+    agent = make_agent(TripWorld(), store=store)
+    trip_id = start(agent)[0].trip_id
+    assert find(store, trip_id) == ("2 days in Goa", "waiting")
+    reply(agent, trip_id, CONFIRM)
+    assert find(store, trip_id) == ("2 days in Goa", "finished")
+
+
+def test_failed_trip_is_unfinished_until_it_is_resumed() -> None:
+    store = InMemoryTripStore()
+    agent = make_agent(TripWorld(understand=[BROKEN, BROKEN, understood()]), store=store)
+    trip_id = start(agent)[0].trip_id
+    assert find(store, trip_id) == ("New trip", "unfinished")
+    resume(agent, trip_id)
+    assert find(store, trip_id) == ("2 days in Goa", "waiting")
+
+
+def test_trip_with_a_lost_connection_is_unfinished() -> None:
+    """Nothing can be saved after a crash, so it must be saved before."""
+    store = InMemoryTripStore()
+    agent = make_agent(TripWorld(), store=store)
+    trip_id = start(agent)[0].trip_id
+    stop_after(agent, trip_id, "draft_day")
+    assert find(store, trip_id) == ("2 days in Goa", "unfinished")
+
+
+def test_resume_corrects_a_list_that_is_behind() -> None:
+    store = InMemoryTripStore()
+    agent = make_agent(TripWorld(), store=store)
+    trip_id = start(agent)[0].trip_id
+    stop_after(agent, trip_id, "check")  # the last step, so the trip itself is finished
+    assert find(store, trip_id)[1] == "unfinished"
+    with pytest.raises(CannotResumeError):
+        resume(agent, trip_id)
+    assert find(store, trip_id)[1] == "finished"
+
+
+def test_reply_that_cannot_be_used_does_not_change_the_list() -> None:
+    store = InMemoryTripStore()
+    agent = make_agent(TripWorld(), store=store)
+    trip_id = start(agent)[0].trip_id
+    with pytest.raises(UnexpectedReplyError):
+        reply(agent, trip_id, SKIP)
+    assert find(store, trip_id)[1] == "waiting"
+
+
+def test_deleted_trip_is_gone() -> None:
+    store = InMemoryTripStore()
+    agent = make_agent(TripWorld(), store=store)
+    trip_id, other = start(agent)[0].trip_id, start(agent)[0].trip_id
+    asyncio.run(agent.delete(trip_id))
+    assert [trip.id for trip in asyncio.run(store.find([trip_id, other]))] == [other]
+    for action in (agent.read, agent.delete):
+        with pytest.raises(TripNotFoundError):
+            asyncio.run(action(trip_id))
+    assert read(agent, other).question is not None
+
+
+def test_delete_that_stopped_halfway_can_be_repeated(monkeypatch: pytest.MonkeyPatch) -> None:
+    store = InMemoryTripStore()
+    agent = make_agent(TripWorld(), store=store)
+    trip_id = start(agent)[0].trip_id
+
+    async def fail(_: str) -> bool:
+        raise DatabaseError("lost")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(store, "delete", fail)
+        with pytest.raises(DatabaseError):
+            asyncio.run(agent.delete(trip_id))
+    asyncio.run(agent.delete(trip_id))
+    assert asyncio.run(store.find([trip_id])) == []

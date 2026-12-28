@@ -3,6 +3,7 @@ name = "wandergenie"
 version = "0.1.0"
 requires-python = ">=3.13"
 dependencies = [
+    "alembic>=1.20.1",
     "fastapi[standard]>=0.168.4",
     "httpx>=0.29.0",
     "langchain-groq>=1.2.1",
@@ -49,3 +50,9 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+
+[tool.alembic]
+script_location = "%(here)s/migrations"
+prepend_sys_path = ["."]
+# The date first, so that the files are in order.
+file_template = "%%(year)d_%%(month).2d_%%(day).2d_%%(slug)s"

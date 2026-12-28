@@ -16,6 +16,7 @@ from app.core.config import Settings
 from app.models.call_record import CallRecord
 from app.models.plan import DayPlan
 from app.models.trip import TripRequest
+from app.storage.trip_store import InMemoryTripStore
 from scripts import goa_sample, plan_trip
 from tests.helpers.agent_data import make_failure, make_problem, make_state
 from tests.helpers.plan_data import START, make_stop
@@ -94,7 +95,7 @@ def plan_world(world: TripWorld, *typed: str) -> tuple[TripState, list[str]]:
         asked.append(prompt)
         return lines.pop(0)
 
-    agent = TripAgent(world.graph, InMemorySaver(serde=make_serializer()))
+    agent = TripAgent(world.graph, InMemorySaver(serde=make_serializer()), InMemoryTripStore())
     state = asyncio.run(plan_trip.plan_trip(agent, "2 days in Goa", ask))
     assert lines == []
     return state, asked

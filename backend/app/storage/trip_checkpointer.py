@@ -39,3 +39,7 @@ class TripCheckpointer(AsyncPostgresSaver):
     ) -> None:
         with clear_errors():
             await super().aput_writes(config, writes, task_id, task_path)
+
+    async def adelete_thread(self, thread_id: str) -> None:
+        with clear_errors():
+            await super().adelete_thread(thread_id)

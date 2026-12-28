@@ -13,9 +13,12 @@ from app.agent.errors import CannotResumeError, TripNotFoundError, UnexpectedRep
 from app.agent.saved_state import check_state, find_new_fields
 from app.agent.state import TripState
 from app.agent.trip_graph import TripGraph
+from app.agent.trip_title import write_title
+from app.enums.trip_status import TripStatus
 from app.models.conversation import DetailsReply, PlaceReply, Question
 from app.models.trip import TripRequest
 from app.models.trip_failure import TripFailure
+from app.storage.trip_store import TripStore
 
 logger = logging.getLogger(__name__)
 
@@ -43,12 +46,23 @@ class SavedTrip:
     # Fields that are newer than the saved trip. The next run saves them.
     new_fields: dict[str, Any]
 
+    @property
+    def status(self) -> TripStatus:
+        if self.question is not None:
+            return TripStatus.WAITING
+        return TripStatus.UNFINISHED if self.is_unfinished else TripStatus.FINISHED
+
 
 class TripAgent:
     """Starts trips and continues them. The only class that the script and the API need."""
 
-    def __init__(self, graph: TripGraph, checkpointer: BaseCheckpointSaver) -> None:
+    def __init__(
+        self, graph: TripGraph, checkpointer: BaseCheckpointSaver, store: TripStore
+    ) -> None:
+        """checkpointer: saves the whole trip. store: the list of trips."""
         self._graph = graph.build(checkpointer)
+        self._checkpointer = checkpointer
+        self._store = store
 
     async def start(self, words: str) -> AsyncIterator[TripStep]:
         """Start a trip with a new random ID, and run until a question or the end.
@@ -74,6 +88,8 @@ class TripAgent:
             "failure": None,
         }
 
+        # Before the first step is saved, so that every saved trip is in the list.
+        await self._store.add(trip_id, write_title(state["request"]))
         async for step in self._run(trip_id, state):
             yield step
 
@@ -98,7 +114,7 @@ class TripAgent:
         if saved.question.kind == "place" and is_skip:
             raise UnexpectedReplyError("Please confirm the trip, or say what to change.")
 
-        async for step in self._run(trip_id, Command(resume=reply, update=saved.new_fields)):
+        async for step in self._continue(saved, Command(resume=reply, update=saved.new_fields)):
             yield step
 
     async def resume(self, trip_id: str) -> AsyncIterator[TripStep]:
@@ -111,6 +127,8 @@ class TripAgent:
         if saved.question is not None:
             raise CannotResumeError("This trip is waiting for your answer.")
         if not saved.is_unfinished:
+            # The list can be behind, if the app stopped just after the last step.
+            await self._update_list(saved, saved.status)
             raise CannotResumeError("This trip is already finished.")
 
         failure = saved.state["failure"]
@@ -120,7 +138,7 @@ class TripAgent:
             run_input = saved.new_fields | self._start_again(failure)
         else:
             run_input = Command(update=saved.new_fields) if saved.new_fields else None
-        async for step in self._run(trip_id, run_input):
+        async for step in self._continue(saved, run_input):
             yield step
 
     async def read(self, trip_id: str) -> SavedTrip:
@@ -151,6 +169,27 @@ class TripAgent:
             and (bool(snapshot.next) or state["failure"] is not None),
             new_fields=new_fields,
         )
+
+    async def delete(self, trip_id: str) -> None:
+        """Delete everything about a trip, also if it cannot be read any more.
+
+        Raises TripNotFoundError.
+        """
+        # The list last: if this stops halfway, the trip is still there to delete again.
+        await self._checkpointer.adelete_thread(trip_id)
+        if not await self._store.delete(trip_id):
+            raise TripNotFoundError(f"Trip {trip_id} was not found.")
+
+    async def _continue(
+        self, saved: SavedTrip, input: dict[str, Any] | Command | None
+    ) -> AsyncIterator[TripStep]:
+        # If this run is lost, the list already says that it did not finish.
+        await self._update_list(saved, TripStatus.UNFINISHED)
+        async for step in self._run(saved.trip_id, input):
+            yield step
+
+    async def _update_list(self, saved: SavedTrip, status: TripStatus) -> None:
+        await self._store.update(saved.trip_id, write_title(saved.state["request"]), status)
 
     def _start_again(self, failure: TripFailure) -> dict[str, Any]:
         changes: dict[str, Any] = {
@@ -193,6 +232,9 @@ class TripAgent:
                     changes=changes or {},
                 )
                 started = monotonic()  # the caller may have been slow with the last step
+
+        saved = await self.read(trip_id)
+        await self._update_list(saved, saved.status)
 
     def _log_step(self, trip_id: str, node: str, seconds: float) -> None:
         # Only the start of the ID, because the whole ID is enough to open the trip.

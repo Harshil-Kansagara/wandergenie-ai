@@ -13,18 +13,25 @@ from app.core.config import get_settings
 from app.core.logging import LoggingConfigurator
 from app.storage.database import Database
 from app.storage.errors import DatabaseError
+from app.storage.migrator import Migrator
 
 
-async def set_up(url: SecretStr) -> None:
-    async with Database(url) as database:
-        await database.create_tables(make_serializer())
+def set_up(url: SecretStr) -> None:
+    """Run our own migrations, and then those of LangGraph."""
+    Migrator(url).upgrade()
+
+    async def create_checkpoint_tables() -> None:
+        async with Database(url) as database:
+            await database.create_checkpoint_tables(make_serializer())
+
+    asyncio.run(create_checkpoint_tables(), loop_factory=asyncio.SelectorEventLoop)
 
 
 def main() -> None:
     settings = get_settings()
     LoggingConfigurator(settings).configure()
     try:
-        asyncio.run(set_up(settings.database_url), loop_factory=asyncio.SelectorEventLoop)
+        set_up(settings.database_url)
     except DatabaseError as error:
         sys.exit(f"Error: {error}")
     print("The database is ready.")

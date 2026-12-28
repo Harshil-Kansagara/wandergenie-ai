@@ -4,7 +4,7 @@ import asyncio
 import logging
 import sys
 import traceback
-from collections.abc import Coroutine, Iterator
+from collections.abc import Coroutine
 from uuid import uuid4
 
 import psycopg
@@ -13,6 +13,7 @@ from langgraph.graph import END, START, StateGraph
 from psycopg.conninfo import make_conninfo
 from pydantic import SecretStr
 
+from app.agent.errors import TripNotFoundError
 from app.agent.serializer import make_serializer
 from app.agent.state import TripState
 from app.agent.trip_agent import TripAgent
@@ -20,7 +21,9 @@ from app.core.config import Settings
 from app.core.logging import LoggingConfigurator
 from app.storage.database import Database
 from app.storage.errors import NOT_SET_UP, UNREACHABLE, DatabaseError
+from app.storage.migrator import Migrator
 from scripts.setup_database import set_up
+from tests.helpers.database import make_schema
 from tests.helpers.saved_trips import assert_same_state, load_old_trip, make_full_state
 from tests.helpers.trip_data import (
     BROKEN,
@@ -41,20 +44,9 @@ def run[T](work: Coroutine[None, None, T]) -> T:
     return asyncio.run(work, loop_factory=asyncio.SelectorEventLoop)
 
 
-@pytest.fixture(scope="module")
-def empty_url(test_database_url: str) -> Iterator[SecretStr]:
-    """A database without tables."""
-    schema = f"test_{uuid4().hex}"
-    with psycopg.connect(test_database_url, autocommit=True) as connection:
-        connection.execute(f"CREATE SCHEMA {schema}")
-        yield SecretStr(make_conninfo(test_database_url, options=f"-c search_path={schema}"))
-        connection.execute(f"DROP SCHEMA {schema} CASCADE")
-
-
-@pytest.fixture(scope="module")
-def database_url(empty_url: SecretStr) -> SecretStr:
-    run(set_up(empty_url))
-    return empty_url
+async def make_agent(world: TripWorld, database: Database) -> TripAgent:
+    checkpointer = await database.create_checkpointer(make_serializer())
+    return TripAgent(world.graph, checkpointer, database.create_trip_store())
 
 
 def test_missing_tables_say_how_to_create_them(test_database_url: str) -> None:
@@ -70,8 +62,33 @@ def test_missing_tables_say_how_to_create_them(test_database_url: str) -> None:
     assert str(caught.value) == NOT_SET_UP
 
 
+def list_tables(url: SecretStr) -> set[str]:
+    query = "SELECT tablename FROM pg_tables WHERE schemaname = current_schema()"
+    with psycopg.connect(url.get_secret_value()) as connection:
+        return {name for (name,) in connection.execute(query)}
+
+
+def test_migrations_can_be_undone_and_leave_the_tables_of_langgraph(
+    test_database_url: str,
+) -> None:
+    with make_schema(test_database_url) as url:
+        set_up(url)
+        checkpoints = {"checkpoints", "checkpoint_blobs", "checkpoint_writes"}
+        assert checkpoints | {"trips"} <= list_tables(url)
+        Migrator(url).downgrade()
+        assert "trips" not in list_tables(url)
+        assert checkpoints <= list_tables(url)
+        Migrator(url).upgrade()
+        assert "trips" in list_tables(url)
+
+
+def test_migrations_create_exactly_the_tables_in_the_code(database_url: SecretStr) -> None:
+    """Fails if tables.py changes without a migration, or if Alembic sees LangGraph's tables."""
+    Migrator(database_url).check()
+
+
 def test_setup_can_run_again(database_url: SecretStr) -> None:
-    run(set_up(database_url))
+    set_up(database_url)
 
 
 def test_every_type_is_the_same_after_postgresql(
@@ -105,18 +122,18 @@ def test_trip_continues_after_two_restarts(database_url: SecretStr) -> None:
 
     async def start() -> str:
         async with Database(database_url) as database:
-            agent = TripAgent(world.graph, await database.create_checkpointer(make_serializer()))
+            agent = await make_agent(world, database)
             return [step.trip_id async for step in agent.start("3 days in Goa")][0]
 
     async def confirm(trip_id: str) -> None:
         async with Database(database_url) as database:
-            agent = TripAgent(world.graph, await database.create_checkpointer(make_serializer()))
+            agent = await make_agent(world, database)
             assert (await agent.read(trip_id)).question.kind == "place"
             _ = [step async for step in agent.reply(trip_id, CONFIRM)]
 
     async def resume(trip_id: str) -> tuple[list[str], TripState]:
         async with Database(database_url) as database:
-            agent = TripAgent(world.graph, await database.create_checkpointer(make_serializer()))
+            agent = await make_agent(world, database)
             assert planned((await agent.read(trip_id)).state) == [stop_ids(1)]
             nodes = [step.node async for step in agent.resume(trip_id)]
             return nodes, (await agent.read(trip_id)).state
@@ -135,14 +152,59 @@ def test_trip_of_the_first_version_continues_from_postgresql(database_url: Secre
         async with Database(database_url) as database:
             saver = await database.create_checkpointer(make_serializer())
             await load_old_trip("waiting", saver, trip_id)
-            agent = TripAgent(TripWorld().graph, saver)
+            agent = TripAgent(TripWorld().graph, saver, database.create_trip_store())
             _ = [step async for step in agent.reply(trip_id, CONFIRM)]
             return (await agent.read(trip_id)).state
 
     assert planned(run(work())) == [stop_ids(1), stop_ids(2)]
 
 
+# Deleting
+
+
+def find_tables_with(url: SecretStr, text: str) -> set[str]:
+    """Return every table that has this text anywhere in a row."""
+    with psycopg.connect(url.get_secret_value()) as connection:
+        return {
+            table
+            for table in list_tables(url)
+            if connection.execute(
+                f"SELECT 1 FROM {table} AS t WHERE t::text LIKE %s LIMIT 1", [f"%{text}%"]
+            ).fetchone()
+        }
+
+
+def test_deleted_trip_leaves_nothing_in_any_table(database_url: SecretStr) -> None:
+    async def plan() -> str:
+        async with Database(database_url) as database:
+            agent = await make_agent(TripWorld(), database)
+            trip_id = [step.trip_id async for step in agent.start("2 days in Goa")][0]
+            _ = [step async for step in agent.reply(trip_id, CONFIRM)]
+            return trip_id
+
+    async def delete(trip_id: str) -> None:
+        async with Database(database_url) as database:
+            agent = await make_agent(TripWorld(), database)
+            await agent.delete(trip_id)
+            with pytest.raises(TripNotFoundError):
+                await agent.read(trip_id)
+
+    deleted, other = run(plan()), run(plan())
+    everywhere = {"trips", "checkpoints", "checkpoint_blobs", "checkpoint_writes"}
+    assert find_tables_with(database_url, deleted) == everywhere
+    run(delete(deleted))
+    assert find_tables_with(database_url, deleted) == set()
+    assert find_tables_with(database_url, other) == everywhere
+
+
 # When PostgreSQL is down
+
+
+def test_setup_without_a_server_gives_a_clear_error() -> None:
+    with pytest.raises(DatabaseError) as caught:
+        set_up(DOWN)
+    assert str(caught.value) == UNREACHABLE
+    assert "secret" not in "".join(traceback.format_exception(caught.value))
 
 
 def test_database_that_is_down_gives_a_clear_error(
@@ -174,7 +236,7 @@ def test_connection_lost_while_planning_gives_a_clear_error(database_url: Secret
 
     async def lose() -> str:
         async with Database(database_url) as database:
-            agent = TripAgent(world.graph, await database.create_checkpointer(make_serializer()))
+            agent = await make_agent(world, database)
             trip_id = [step.trip_id async for step in agent.start("2 days in Goa")][0]
             with pytest.raises(DatabaseError, match="cannot be reached"):
                 async for step in agent.reply(trip_id, CONFIRM):
@@ -184,7 +246,7 @@ def test_connection_lost_while_planning_gives_a_clear_error(database_url: Secret
 
     async def resume(trip_id: str) -> list[list[str]]:
         async with Database(database_url) as database:
-            agent = TripAgent(world.graph, await database.create_checkpointer(make_serializer()))
+            agent = await make_agent(world, database)
             _ = [step async for step in agent.resume(trip_id)]
             return planned((await agent.read(trip_id)).state)
 

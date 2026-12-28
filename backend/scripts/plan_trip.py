@@ -52,6 +52,7 @@ from app.llm.structured_model import StructuredModel
 from app.models.conversation import DetailsReply, PlaceReply
 from app.models.daily_weather import DailyWeather
 from app.models.plan import Problem
+from app.storage.trip_store import InMemoryTripStore
 from app.travel.place_mapper import PlaceMapper
 from app.travel.place_ranker import PlaceRanker
 from app.travel.place_source import GeoapifyPlaceSource, InMemoryPlaceSource, PlaceSource
@@ -94,7 +95,7 @@ def create_agent(
         repairer=PlanRepairer(planner, checker, estimator),
         now=lambda: datetime.now(UTC),
     )
-    return TripAgent(graph, InMemorySaver(serde=make_serializer()))
+    return TripAgent(graph, InMemorySaver(serde=make_serializer()), InMemoryTripStore())
 
 
 def create_sample_agent(settings: Settings) -> TripAgent:

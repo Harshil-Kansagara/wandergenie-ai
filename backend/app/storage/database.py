@@ -8,6 +8,7 @@ from pydantic import SecretStr
 
 from app.storage.errors import clear_errors
 from app.storage.trip_checkpointer import TripCheckpointer
+from app.storage.trip_store import PostgresTripStore
 
 MAX_CONNECTIONS = 5
 SECONDS_TO_CONNECT = 5
@@ -44,7 +45,7 @@ class Database:
     async def __aexit__(self, *_: object) -> None:
         await self._pool.close()
 
-    async def create_tables(self, serializer: SerializerProtocol) -> None:
+    async def create_checkpoint_tables(self, serializer: SerializerProtocol) -> None:
         """Create or update LangGraph's tables. Nothing happens if they are up to date."""
         with clear_errors():
             await TripCheckpointer(self._pool, serde=serializer).setup()
@@ -55,6 +56,9 @@ class Database:
             async with self._pool.connection() as connection:
                 await connection.execute("SELECT 1 FROM checkpoint_migrations LIMIT 1")
         return TripCheckpointer(self._pool, serde=serializer)
+
+    def create_trip_store(self) -> PostgresTripStore:
+        return PostgresTripStore(self._pool)
 
     def _check_event_loop(self) -> None:
         """Without this, the wrong loop looks like a database that is down."""

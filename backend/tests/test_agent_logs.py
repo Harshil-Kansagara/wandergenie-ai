@@ -10,6 +10,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from app.agent.serializer import make_serializer
 from app.agent.trip_agent import TripAgent
 from app.core.logging import LocalFormatter
+from app.storage.trip_store import InMemoryTripStore
 from tests.helpers.trip_data import CONFIRM, TripWorld, day, understood
 
 WORDS = "my private words"
@@ -25,7 +26,7 @@ def plan(world: TripWorld) -> str:
     """Plan a whole trip, and return its ID."""
 
     async def run() -> str:
-        agent = TripAgent(world.graph, InMemorySaver(serde=make_serializer()))
+        agent = TripAgent(world.graph, InMemorySaver(serde=make_serializer()), InMemoryTripStore())
         steps = [step async for step in agent.start(WORDS)]
         steps += [step async for step in agent.reply(steps[0].trip_id, CONFIRM)]
         return steps[0].trip_id
@@ -56,7 +57,9 @@ def test_time_of_a_step_leaves_out_the_caller(
     monkeypatch.setattr("app.agent.trip_agent.monotonic", lambda: clock[0])
 
     async def run() -> None:
-        agent = TripAgent(TripWorld().graph, InMemorySaver(serde=make_serializer()))
+        agent = TripAgent(
+            TripWorld().graph, InMemorySaver(serde=make_serializer()), InMemoryTripStore()
+        )
         async for _ in agent.start(WORDS):
             clock[0] += 60
 

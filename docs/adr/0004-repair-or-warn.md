@@ -1,11 +1,12 @@
 # 4. Repair what is certain, warn about the rest
 
-Status: accepted, 2026-12-27
+Status: accepted, 2026-12-27. Updated 2026-12-28 with the seventh check and the repair limits.
 
 ## Context
 
-Six checks look for problems in every plan: known places, opening hours, diet, travel time, weather and
-budget. The agent has at most 3 tries to repair a plan, so it must not waste them.
+Seven checks look for problems in every plan: known places, number of stops, opening hours, diet, travel
+time, weather and budget. Each repair of a day is a model call. The agent has at most 3 rounds of repairs
+and 9 day repairs for a trip, so it must not waste them.
 
 Much of our data is missing. Of the 80 places we list for Goa, only 10 state their opening hours. If
 "unknown" counted as a pass, the plan would look safer than it is. If it counted as an error, almost every
@@ -24,6 +25,8 @@ Unknown is never a pass and never an error. For example:
 |---|---|
 | The museum is closed at that time | Error |
 | The opening hours are not known | Warning |
+| A day has too few stops, and there are places to add | Error |
+| A day has too few stops, and no suitable places are left | Warning |
 | Heavy rain on a beach day, and another day is dry | Error |
 | Heavy rain on every day | Warning, because moving the visit does not help |
 | The plan costs more than 20% over the budget | Error |
@@ -34,10 +37,11 @@ certain.
 
 ## Consequences
 
-- The agent uses its tries only on problems it can solve.
+- The agent uses its repairs only on problems it can solve.
 - The user sees what we do not know, and can check it before the trip.
 - There can be many warnings. Warnings about several places are grouped into one, such as "Check opening
   hours for 5 places", but a user may still ignore them.
 - Because the estimates are low, a tight plan can pass, and a real trip can cost or take more.
-- A plan can still have errors after 3 tries. The user then gets the plan with those problems listed.
+- A plan can still have errors when the repairs stop: at a limit, after a round that did not help, or when
+  a model call fails. The user then gets the plan with those problems listed.
 - The limits, such as 20 mm of rain and 20% over the budget, are our own choices and may need changing.

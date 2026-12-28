@@ -1,6 +1,6 @@
 # 2. Geoapify for locations and places
 
-Status: accepted, 2026-12-26
+Status: accepted, 2026-12-26. Updated 2026-12-28 with the minimum search area.
 
 ## Context
 
@@ -34,6 +34,11 @@ Only `GeoapifyPlaceSource` and `PlaceMapper` know about Geoapify. The rest of th
   are still not found.
 - Geoapify does not sort by importance, so we rank places ourselves. A Wikidata link is our only sign that
   a place is well known.
+- The area Geoapify gives for a small town can be too small for a trip. For Ooty it was about 9 by 9 km,
+  with one well-known sight. We search at least 40 by 40 km around a city or town, about the size of
+  Jaipur, so nearby places such as Coonoor are found too. States and islands keep their own area.
+- Near a border, the wider area can include places in the next state or country. We do not filter them out
+  or tell the user.
 - A search returns at most 500 places. A full search is split into four once, so a very busy area can
   still miss some.
 - The free plan allows 3,000 credits a day and 5 requests a second. We save results for 30 days and

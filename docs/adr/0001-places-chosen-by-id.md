@@ -1,6 +1,7 @@
 # 1. The model chooses places by ID
 
-Status: accepted, 2026-12-24. Updated 2026-12-28 with short numbers for the model.
+Status: accepted, 2026-12-24. Updated 2026-12-28 with short numbers for the model and reasons for meals from
+code.
 
 ## Context
 
@@ -26,4 +27,7 @@ arrives, so plans and checks only use the real IDs.
 - The model can only suggest places in the list, so a gap in OpenStreetMap is a gap in the plan.
 - The list makes every prompt longer, so it has to be kept short.
 - An answer with one extra field is rejected and must be requested again, which costs time and money.
-- The `reason` is still free text, so it can contain a wrong claim. IDs do not prevent that.
+- The `reason` for a sight is still free text, so it can contain a wrong claim. IDs do not prevent that.
+- The `reason` for a restaurant or cafe comes from code, because the model once wrote that a cafe suits
+  vegetarians when the map did not say so. It only says what the map knows about the group's food needs, so
+  it is less personal.

@@ -87,7 +87,7 @@ def create_agent(
     )
     graph = TripGraph(
         reader=RequestReader(model, today=date.today),
-        questions=TripQuestions(today=date.today),
+        questions=TripQuestions(date.today, estimator),
         place_source=place_source,
         weather_source=weather_source,
         planner=planner,
@@ -178,11 +178,16 @@ def write_trip_cost(state: TripState) -> str | None:
     total = CostEstimator(COSTS).total(context)
     if total is None:
         return None
-    budget = f" of your ₹{request.budget_inr:,}" if request.budget_inr else ""
-    return (
-        f"Estimated cost: about ₹{math.ceil(total):,}{budget} for food, entry fees and local "
-        "travel, without flights and hotels."
+    total, budget = math.ceil(total), request.budget_inr
+    is_over = budget is not None and total > budget
+    share = f" of your ₹{budget:,}" if budget and not is_over else ""
+    text = (
+        f"Estimated cost: about ₹{total:,}{share} for food, entry fees and local travel, "
+        "without flights and hotels."
     )
+    if is_over:
+        text += f" That is ₹{total - budget:,} over your budget of ₹{budget:,}."
+    return text
 
 
 def write_plan(state: TripState) -> str:

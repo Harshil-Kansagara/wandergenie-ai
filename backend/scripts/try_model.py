@@ -12,6 +12,8 @@ from langchain_core.messages import HumanMessage
 
 from app.agent.request_reader import RequestReader
 from app.agent.trip_questions import TripQuestions
+from app.checks.cost_estimator import CostEstimator
+from app.checks.country_costs import COSTS
 from app.core.config import get_settings
 from app.core.logging import LoggingConfigurator
 from app.llm.chat_model_factory import ChatModelFactory
@@ -39,9 +41,8 @@ async def try_model(words: str) -> None:
         try:
             result = await reader.read([HumanMessage(words)], TripRequest())
             print(f"\n{words}\n{result.value.model_dump_json(indent=2)}")
-            question = TripQuestions(today=date.today).find_missing(
-                result.value, already_asked=False
-            )
+            questions = TripQuestions(date.today, CostEstimator(COSTS))
+            question = questions.find_missing(result.value, already_asked=False)
             print(f"\nWe would ask:\n{question or 'nothing'}")
             record = result.record
         except ModelCallError as error:

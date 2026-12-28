@@ -4,8 +4,10 @@ from itertools import pairwise
 from app.checks.country_costs import CAR_SEATS, CountryCosts
 from app.checks.distance import road_km
 from app.checks.plan_context import PlanContext
+from app.models.location import Location
 from app.models.place import Place
 from app.models.plan import DayPlan
+from app.models.trip import TripRequest
 
 
 class CostEstimator:
@@ -19,14 +21,18 @@ class CostEstimator:
         self._costs = costs
 
     def food(self, context: PlanContext) -> int | None:
-        prices, travellers = self._prices(context), context.request.travellers
-        if prices is None or travellers is None:
+        return self.food_for(context.request, context.location, len(context.days))
+
+    def food_for(self, request: TripRequest, location: Location, days: int) -> int | None:
+        """Return the cost of food before there is a plan."""
+        prices = self._prices(location)
+        if prices is None or request.travellers is None:
             return None
-        return prices.food_per_person_day * travellers * len(context.days)
+        return prices.food_per_person_day * request.travellers * days
 
     def day_cost(self, day: DayPlan, context: PlanContext) -> float | None:
         """Return the entry fees and local travel of one day. Food costs the same every day."""
-        prices, travellers = self._prices(context), context.request.travellers
+        prices, travellers = self._prices(context.location), context.request.travellers
         if prices is None or travellers is None:
             return None
 
@@ -44,12 +50,11 @@ class CostEstimator:
 
     def is_free(self, place: Place, context: PlanContext) -> bool:
         """Say if this kind of place usually has no entry fee. False if we have no prices."""
-        prices = self._prices(context)
+        prices = self._prices(context.location)
         return prices is not None and place.kind in prices.free_kinds
 
-    def _prices(self, context: PlanContext) -> CountryCosts | None:
-        country = context.location.country
-        return self._costs.get(country) if country else None
+    def _prices(self, location: Location) -> CountryCosts | None:
+        return self._costs.get(location.country) if location.country else None
 
     def _entry_cost(self, places: list[Place], prices: CountryCosts, travellers: int) -> int:
         paid_visits = sum(place.kind not in prices.free_kinds for place in places)

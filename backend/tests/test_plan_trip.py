@@ -182,6 +182,24 @@ def test_estimated_cost_without_a_budget() -> None:
     assert "about ₹1,200 for food" in plan_trip.write_plan(state)  # ₹600 for each person
 
 
+@pytest.mark.parametrize(
+    ("budget", "expected"),
+    [
+        (1_200, "about ₹1,200 of your ₹1,200 for food"),
+        (1_000, "without flights and hotels. That is ₹200 over your budget of ₹1,000."),
+    ],
+)
+def test_estimated_cost_says_if_it_is_over_the_budget(budget: int, expected: str) -> None:
+    state = make_state(
+        request=TripRequest(start_date=START, days=1, travellers=2, budget_inr=budget),
+        days=[DayPlan(date=START, stops=[])],
+        location=goa_sample.GOA,
+    )
+    text = plan_trip.write_plan(state)
+    assert expected in text
+    assert ("over your budget" in text) == (budget < 1_200)
+
+
 def test_cost_adds_up_all_calls() -> None:
     values = {"provider": "groq", "model": "m", "answer_type": "DayDraft"}
     calls = [

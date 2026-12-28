@@ -2,6 +2,7 @@ from collections.abc import Callable
 from datetime import date
 
 from app.agent.prompts import write_date
+from app.checks.cost_estimator import CostEstimator
 from app.models.location import Location
 from app.models.trip import TripRequest
 
@@ -9,8 +10,9 @@ from app.models.trip import TripRequest
 class TripQuestions:
     """Decides what to ask the user before planning. It uses no model."""
 
-    def __init__(self, today: Callable[[], date]) -> None:
+    def __init__(self, today: Callable[[], date], estimator: CostEstimator) -> None:
         self._today = today
+        self._estimator = estimator
 
     def find_missing(self, request: TripRequest, already_asked: bool) -> str | None:
         """Return one question about everything that is missing, or None if nothing is.
@@ -32,16 +34,30 @@ class TripQuestions:
         return not self._required(request)
 
     def write_confirmation(self, request: TripRequest, location: Location) -> str:
-        """Ask if this is the right place and date, before any planning is paid for."""
+        """Ask if this is the right place and date, before any planning is paid for.
+
+        Starts with a warning if the budget can never be enough.
+        """
         days = "1 day" if request.days == 1 else f"{request.days} days"
         start = write_date(request.date_of(1))
         # The map can know a place by another name, such as Udhagamandalam for Ooty.
         typed = (request.destination or "").strip()
         if typed.casefold() not in location.full_name.casefold():
-            return (
-                f'We found "{typed}" as {location.full_name}. {days} from {start}. Is this right?'
-            )
-        return f"{location.full_name}, {days} from {start}. Is this right?"
+            place = f'We found "{typed}" as {location.full_name}. {days}'
+        else:
+            place = f"{location.full_name}, {days}"
+        return f"{self._warn_about_budget(request, location)}{place} from {start}. Is this right?"
+
+    def _warn_about_budget(self, request: TripRequest, location: Location) -> str:
+        """Return an empty text if food fits the budget, or if we cannot know."""
+        budget = request.budget_inr
+        food = self._estimator.food_for(request, location, request.days)
+        if budget is None or food is None or food <= budget:
+            return ""
+        return (
+            f"Food alone costs about ₹{food:,} (estimated), which is more than your budget of "
+            f"₹{budget:,}. We can still plan the trip, but it will cost more than that.\n\n"
+        )
 
     def _required(self, request: TripRequest) -> list[str]:
         missing: list[str] = []

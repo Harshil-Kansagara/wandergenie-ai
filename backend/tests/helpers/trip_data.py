@@ -127,7 +127,7 @@ class TripWorld:
         checker = PlanChecker([KnownPlacesCheck(), StopCountCheck(), WeatherCheck()])
         self.graph = TripGraph(
             reader=RequestReader(model, today=lambda: START),
-            questions=TripQuestions(today=lambda: START),
+            questions=TripQuestions(today=lambda: START, estimator=estimator),
             place_source=self.places,
             weather_source=weather,
             planner=planner,

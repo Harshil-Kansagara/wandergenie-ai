@@ -4,12 +4,14 @@ from typing import Any
 import pytest
 
 from app.agent.trip_questions import TripQuestions
+from app.checks.cost_estimator import CostEstimator
+from app.checks.country_costs import COSTS
 from app.enums.diet import Diet
 from app.models.trip import TripRequest
 from tests.helpers.plan_data import GOA
 
 TODAY = date(2027, 1, 4)
-QUESTIONS = TripQuestions(today=lambda: TODAY)
+QUESTIONS = TripQuestions(today=lambda: TODAY, estimator=CostEstimator(COSTS))
 
 COMPLETE: dict[str, Any] = {
     "destination": "Goa",
@@ -109,3 +111,27 @@ def test_confirmation_explains_a_name_the_user_did_not_type() -> None:
 def test_confirmation_ignores_capitals_in_the_name() -> None:
     text = QUESTIONS.write_confirmation(TripRequest(**(COMPLETE | {"destination": "goa"})), GOA)
     assert text.startswith("Goa, India, 3 days")
+
+
+def test_confirmation_warns_when_food_alone_is_over_the_budget() -> None:
+    """Known before planning, so the user hears it before any planning is paid for."""
+    # 600 for each of the 2 people on each of the 3 days
+    text = QUESTIONS.write_confirmation(TripRequest(**(COMPLETE | {"budget_inr": 3_599})), GOA)
+    warning, question = text.split("\n\n")
+    assert "Food alone costs about ₹3,600" in warning
+    assert "your budget of ₹3,599" in warning
+    assert question == "Goa, India, 3 days from Sunday 10 January 2027. Is this right?"
+
+
+@pytest.mark.parametrize(
+    "changes", [{"budget_inr": 3_600}, {"budget_inr": None}, {"budget_inr": 1, "travellers": None}]
+)
+def test_confirmation_has_no_warning_if_food_fits_or_is_unknown(changes: dict[str, Any]) -> None:
+    text = QUESTIONS.write_confirmation(TripRequest(**(COMPLETE | changes)), GOA)
+    assert text.startswith("Goa, India")
+
+
+def test_confirmation_has_no_warning_without_prices_for_the_country() -> None:
+    lisbon = GOA.model_copy(update={"country": "Portugal"})
+    text = QUESTIONS.write_confirmation(TripRequest(**(COMPLETE | {"budget_inr": 1})), lisbon)
+    assert "Food" not in text

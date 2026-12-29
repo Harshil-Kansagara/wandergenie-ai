@@ -1,5 +1,6 @@
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
+from contextlib import aclosing
 from dataclasses import dataclass
 from time import monotonic
 from typing import Any
@@ -49,6 +50,8 @@ class SavedTrip:
     state: TripState
     # None when the trip is not waiting for the user.
     question: Question | None
+    # New for each question, so that an old answer is not used for the next one.
+    question_id: str | None
     # It stopped halfway, or it is still running. resume continues it.
     is_unfinished: bool
     # Fields that are newer than the saved trip. The next run saves them.
@@ -61,8 +64,18 @@ class SavedTrip:
         return TripStatus.UNFINISHED if self.is_unfinished else TripStatus.FINISHED
 
 
+def create_trip_id() -> str:
+    """Return a random ID. It is enough to open a trip, so nobody may be able to guess it."""
+    return str(uuid4())
+
+
 class TripAgent:
-    """Starts trips and continues them. The only class that the script and the API need."""
+    """Starts trips and continues them. The only class that the script and the API need.
+
+    start, reply, edit and resume first check if the action is possible, and raise an error if
+    not. Then they return the steps. Nothing runs before the first step is asked for. Close the
+    steps to stop early, and resume continues after the last step that was given.
+    """
 
     def __init__(
         self, graph: TripGraph, checkpointer: BaseCheckpointSaver, store: TripStore
@@ -72,13 +85,11 @@ class TripAgent:
         self._checkpointer = checkpointer
         self._store = store
 
-    async def start(self, words: str) -> AsyncIterator[TripStep]:
-        """Start a trip with a new random ID, and run until a question or the end.
+    async def start(self, trip_id: str, words: str) -> AsyncGenerator[TripStep]:
+        """Start a trip, and run until a question or the end.
 
-        Gives each step as soon as it is done. A question is not a step: call read for it.
+        trip_id: from create_trip_id. A question is not a step: call read for it.
         """
-        trip_id = str(uuid4())
-
         state: TripState = {
             "start_at": "understand",
             "conversation": [HumanMessage(content=words)],
@@ -100,23 +111,32 @@ class TripAgent:
             "previous": None,
         }
 
+        return self._start(trip_id, state)
+
+    async def _start(self, trip_id: str, state: TripState) -> AsyncGenerator[TripStep]:
         # Before the first step is saved, so that every saved trip is in the list.
         await self._store.add(trip_id, write_title(state["request"]))
-        async for step in self._run(trip_id, state):
-            yield step
+        async with aclosing(self._run(trip_id, state)) as steps:
+            async for step in steps:
+                yield step
 
     async def reply(
-        self, trip_id: str, reply: DetailsReply | PlaceReply
-    ) -> AsyncIterator[TripStep]:
+        self, trip_id: str, question_id: str, reply: DetailsReply | PlaceReply
+    ) -> AsyncGenerator[TripStep]:
         """Answer the question of a trip, and run until the next question or the end.
 
-        Raises TripNotFoundError, or UnexpectedReplyError if the trip is not waiting or its
-        question needs the other kind of reply. The trip does not change then.
+        Raises TripNotFoundError, or UnexpectedReplyError if the trip is not waiting, now asks
+        another question, or needs the other kind of reply. The trip does not change then.
         """
         saved = await self.read(trip_id)
 
         if saved.question is None:
             raise UnexpectedReplyError("This trip is not waiting for an answer.")
+
+        if question_id != saved.question_id:
+            raise UnexpectedReplyError(
+                "This question is already answered. Please look at the trip again."
+            )
 
         if saved.question.kind == "details" and not isinstance(reply, DetailsReply):
             raise UnexpectedReplyError("Please answer the question about your trip.")
@@ -126,10 +146,9 @@ class TripAgent:
         if saved.question.kind == "place" and is_skip:
             raise UnexpectedReplyError("Please confirm the trip, or say what to change.")
 
-        async for step in self._continue(saved, Command(resume=reply, update=saved.new_fields)):
-            yield step
+        return self._continue(saved, Command(resume=reply, update=saved.new_fields))
 
-    async def edit(self, trip_id: str, words: str) -> AsyncIterator[TripStep]:
+    async def edit(self, trip_id: str, words: str) -> AsyncGenerator[TripStep]:
         """Change one part of a finished plan. What was changed or refused is in edit_notes.
 
         Replaces an earlier edit that stopped halfway. Raises TripNotFoundError, or
@@ -146,8 +165,7 @@ class TripAgent:
             "edit_notes": [],
             "failure": None,
         }
-        async for step in self._continue(saved, saved.new_fields | changes):
-            yield step
+        return self._continue(saved, saved.new_fields | changes)
 
     async def undo(self, trip_id: str) -> SavedTrip:
         """Go back to the plan before the last change, without a model. A second undo returns it.
@@ -175,7 +193,7 @@ class TripAgent:
         await self._update_list(saved, saved.status)
         return saved
 
-    async def resume(self, trip_id: str) -> AsyncIterator[TripStep]:
+    async def resume(self, trip_id: str) -> AsyncGenerator[TripStep]:
         """Continue a trip that stopped halfway. Finished steps are kept and not paid for again.
 
         Raises TripNotFoundError, or CannotResumeError if the trip is waiting for an answer or is
@@ -196,8 +214,7 @@ class TripAgent:
             run_input = saved.new_fields | self._start_again(failure)
         else:
             run_input = Command(update=saved.new_fields) if saved.new_fields else None
-        async for step in self._continue(saved, run_input):
-            yield step
+        return self._continue(saved, run_input)
 
     async def read(self, trip_id: str) -> SavedTrip:
         """Return a trip without running anything.
@@ -207,16 +224,18 @@ class TripAgent:
         snapshot = await self._graph.aget_state(self._config(trip_id))
 
         if not snapshot.values:
-            raise TripNotFoundError(f"Trip {trip_id} was not found.")
+            raise TripNotFoundError("This trip was not found.")
 
         new_fields = find_new_fields(snapshot.values)
-        question = snapshot.interrupts[0].value if snapshot.interrupts else None
+        interrupt = snapshot.interrupts[0] if snapshot.interrupts else None
+        question = interrupt and interrupt.value
         state = check_state({**snapshot.values, **new_fields}, question)
 
         return SavedTrip(
             trip_id=trip_id,
             state=state,
             question=question,
+            question_id=interrupt and interrupt.id,
             is_unfinished=question is None
             and (bool(snapshot.next) or state["failure"] is not None),
             new_fields=new_fields,
@@ -230,7 +249,7 @@ class TripAgent:
         # The list last: if this stops halfway, the trip is still there to delete again.
         await self._checkpointer.adelete_thread(trip_id)
         if not await self._store.delete(trip_id):
-            raise TripNotFoundError(f"Trip {trip_id} was not found.")
+            raise TripNotFoundError("This trip was not found.")
 
     def _check_plan_is_finished(self, saved: SavedTrip) -> None:
         if saved.question is not None:
@@ -241,11 +260,12 @@ class TripAgent:
 
     async def _continue(
         self, saved: SavedTrip, input: dict[str, Any] | Command | None
-    ) -> AsyncIterator[TripStep]:
+    ) -> AsyncGenerator[TripStep]:
         # If this run is lost, the list already says that it did not finish.
         await self._update_list(saved, TripStatus.UNFINISHED)
-        async for step in self._run(saved.trip_id, input):
-            yield step
+        async with aclosing(self._run(saved.trip_id, input)) as steps:
+            async for step in steps:
+                yield step
 
     async def _update_list(self, saved: SavedTrip, status: TripStatus) -> None:
         await self._store.update(saved.trip_id, write_title(saved.state["request"]), status)
@@ -265,27 +285,31 @@ class TripAgent:
         self,
         trip_id: str,
         input: dict[str, Any] | Command | None,
-    ) -> AsyncIterator[TripStep]:
+    ) -> AsyncGenerator[TripStep]:
         started = monotonic()
-        async for part in self._graph.astream(
+        parts = self._graph.astream(
             input,
             config=self._config(trip_id),
             stream_mode=["updates"],
             version="v2",
             # Save each step before the next one starts, so that a crash cannot lose it.
             durability="sync",
-        ):
-            for node, changes in part["data"].items():
-                if node == "__interrupt__":
-                    continue
+        )
+        # Python closes a loop that stopped early only later, and LangGraph could still be saving
+        # then. aclosing waits until it is done.
+        async with aclosing(parts):
+            async for part in parts:
+                for node, changes in part["data"].items():
+                    if node == "__interrupt__":
+                        continue
 
-                self._log_step(trip_id, node, monotonic() - started)
-                yield TripStep(
-                    trip_id=trip_id,
-                    node=node,
-                    changes=changes or {},
-                )
-                started = monotonic()  # the caller may have been slow with the last step
+                    self._log_step(trip_id, node, monotonic() - started)
+                    yield TripStep(
+                        trip_id=trip_id,
+                        node=node,
+                        changes=changes or {},
+                    )
+                    started = monotonic()  # the caller may have been slow with the last step
 
         saved = await self.read(trip_id)
         await self._update_list(saved, saved.status)

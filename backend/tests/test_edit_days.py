@@ -224,7 +224,7 @@ def test_edit_continues_after_a_lost_connection(node: str) -> None:
 
 def lose_connection(agent: TripAgent, trip_id: str, node: str) -> None:
     async def run() -> None:
-        steps = agent.edit(trip_id, "make day 2 cheaper")
+        steps = await agent.edit(trip_id, "make day 2 cheaper")
         async for step in steps:
             if step.node == node:
                 await steps.aclose()

@@ -38,6 +38,7 @@ from tests.helpers.trip_data import (
     stop_ids,
     understood,
 )
+from tests.helpers.trip_runs import send_reply, start_trip
 
 # Port 1 has no server.
 DOWN = SecretStr("postgresql://secret-user:secret-password@127.0.0.1:1/secret-name")
@@ -126,19 +127,19 @@ def test_trip_continues_after_two_restarts(database_url: SecretStr) -> None:
     async def start() -> str:
         async with Database(database_url) as database:
             agent = await make_agent(world, database)
-            return [step.trip_id async for step in agent.start("3 days in Goa")][0]
+            return await start_trip(agent, "3 days in Goa")
 
     async def confirm(trip_id: str) -> None:
         async with Database(database_url) as database:
             agent = await make_agent(world, database)
             assert (await agent.read(trip_id)).question.kind == "place"
-            _ = [step async for step in agent.reply(trip_id, CONFIRM)]
+            await send_reply(agent, trip_id, CONFIRM)
 
     async def resume(trip_id: str) -> tuple[list[str], TripState]:
         async with Database(database_url) as database:
             agent = await make_agent(world, database)
             assert planned((await agent.read(trip_id)).state) == [stop_ids(1)]
-            nodes = [step.node async for step in agent.resume(trip_id)]
+            nodes = [step.node async for step in await agent.resume(trip_id)]
             return nodes, (await agent.read(trip_id)).state
 
     trip_id = run(start())
@@ -156,10 +157,37 @@ def test_trip_of_the_first_version_continues_from_postgresql(database_url: Secre
             saver = await database.create_checkpointer(make_serializer())
             await load_old_trip("waiting", saver, trip_id)
             agent = TripAgent(TripWorld().graph, saver, database.create_trip_store())
-            _ = [step async for step in agent.reply(trip_id, CONFIRM)]
+            await send_reply(agent, trip_id, CONFIRM)
             return (await agent.read(trip_id)).state
 
     assert planned(run(work())) == [stop_ids(1), stop_ids(2)]
+
+
+@pytest.mark.parametrize(
+    ("node", "left"),
+    [
+        ("get_travel_data", ["draft_day", "draft_day", "check"]),
+        ("draft_day", ["draft_day", "check"]),
+    ],
+)
+def test_step_is_saved_when_the_run_is_closed_after_it(
+    database_url: SecretStr, node: str, left: list[str]
+) -> None:
+    """So that it is not paid for again."""
+
+    async def work() -> list[str]:
+        async with Database(database_url) as database:
+            agent = await make_agent(TripWorld(), database)
+            trip_id = await start_trip(agent)
+            question_id = (await agent.read(trip_id)).question_id
+            steps = await agent.reply(trip_id, question_id, CONFIRM)
+            async for step in steps:
+                if step.node == node:
+                    break
+            await steps.aclose()
+            return [step.node async for step in await agent.resume(trip_id)]
+
+    assert run(work()) == left
 
 
 # Deleting
@@ -181,8 +209,8 @@ def test_deleted_trip_leaves_nothing_in_any_table(database_url: SecretStr) -> No
     async def plan() -> str:
         async with Database(database_url) as database:
             agent = await make_agent(TripWorld(), database)
-            trip_id = [step.trip_id async for step in agent.start("2 days in Goa")][0]
-            _ = [step async for step in agent.reply(trip_id, CONFIRM)]
+            trip_id = await start_trip(agent)
+            await send_reply(agent, trip_id, CONFIRM)
             return trip_id
 
     async def delete(trip_id: str) -> None:
@@ -240,9 +268,10 @@ def test_connection_lost_while_planning_gives_a_clear_error(database_url: Secret
     async def lose() -> str:
         async with Database(database_url) as database:
             agent = await make_agent(world, database)
-            trip_id = [step.trip_id async for step in agent.start("2 days in Goa")][0]
+            trip_id = await start_trip(agent)
+            question_id = (await agent.read(trip_id)).question_id
             with pytest.raises(DatabaseError, match="cannot be reached"):
-                async for step in agent.reply(trip_id, CONFIRM):
+                async for step in await agent.reply(trip_id, question_id, CONFIRM):
                     if step.node == "draft_day":
                         await database.__aexit__()
             return trip_id
@@ -250,7 +279,7 @@ def test_connection_lost_while_planning_gives_a_clear_error(database_url: Secret
     async def resume(trip_id: str) -> list[list[str]]:
         async with Database(database_url) as database:
             agent = await make_agent(world, database)
-            _ = [step async for step in agent.resume(trip_id)]
+            _ = [step async for step in await agent.resume(trip_id)]
             return planned((await agent.read(trip_id)).state)
 
     assert run(resume(run(lose()))) == [stop_ids(1), stop_ids(2)]
@@ -282,12 +311,12 @@ def test_edit_continues_and_can_be_undone_after_restarts(database_url: SecretStr
             agent = await make_agent(world, database)
             match action:
                 case "plan":
-                    trip_id = [step.trip_id async for step in agent.start("2 days in Goa")][0]
-                    _ = [step async for step in agent.reply(trip_id, CONFIRM)]
+                    trip_id = await start_trip(agent)
+                    await send_reply(agent, trip_id, CONFIRM)
                 case "edit":
-                    _ = [step async for step in agent.edit(trip_id, "make day 2 cheaper")]
+                    _ = [step async for step in await agent.edit(trip_id, "make day 2 cheaper")]
                 case "resume":
-                    _ = [step async for step in agent.resume(trip_id)]
+                    _ = [step async for step in await agent.resume(trip_id)]
                 case "undo":
                     await agent.undo(trip_id)
             return await agent.read(trip_id)

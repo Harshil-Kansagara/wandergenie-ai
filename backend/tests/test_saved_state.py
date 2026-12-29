@@ -18,6 +18,7 @@ from tests.helpers.agent_data import make_state
 from tests.helpers.plan_data import START
 from tests.helpers.saved_trips import load_old_trip, make_full_state
 from tests.helpers.trip_data import CONFIRM, TripWorld, day, edit, planned, stop_ids
+from tests.helpers.trip_runs import send_reply, start_trip
 
 
 def test_finished_trip_of_the_first_version_can_be_read() -> None:
@@ -39,7 +40,7 @@ def test_waiting_trip_of_the_first_version_can_be_continued() -> None:
         agent = TripAgent(TripWorld().graph, saver, InMemoryTripStore())
         assert (await agent.read("old")).question.kind == "place"
 
-        assert [step.node async for step in agent.reply("old", CONFIRM)][-1] == "check"
+        assert [step.node for step in await send_reply(agent, "old", CONFIRM)][-1] == "check"
         trip = await agent.read("old")
         assert planned(trip.state) == [stop_ids(1), stop_ids(2)]
         assert trip.new_fields == {}  # they are saved now
@@ -57,7 +58,8 @@ def test_finished_trip_of_the_first_version_can_be_edited() -> None:
         )
         agent = TripAgent(world.graph, saver, InMemoryTripStore())
         before = (await agent.read("old")).state
-        assert [step.node async for step in agent.edit("old", "other museums")][-1] == "finish_edit"
+        steps = [step async for step in await agent.edit("old", "other museums")]
+        assert steps[-1].node == "finish_edit"
         assert planned((await agent.read("old")).state) == [stop_ids(1), stop_ids(9)]
         assert (await agent.undo("old")).state["days"] == before["days"]
 
@@ -119,20 +121,20 @@ def test_unreadable_trip_is_never_opened_or_changed(action: str) -> None:
         saver = InMemorySaver(serde=make_serializer())
         world = TripWorld()
         agent = TripAgent(world.graph, saver, InMemoryTripStore())
-        trip_id = [step.trip_id async for step in agent.start("2 days in Goa")][0]
+        trip_id = await start_trip(agent)
         config = {"configurable": {"thread_id": trip_id}}
         graph = world.graph.build(saver)
         await graph.aupdate_state(config, {"location": OLD_LOCATION}, as_node="find_location")
         before = await saver.aget_tuple(config)
 
         with pytest.raises(UnreadableTripError):
-            if action == "read":
-                await agent.read(trip_id)
-            else:
-                steps = (
-                    agent.reply(trip_id, CONFIRM) if action == "reply" else agent.resume(trip_id)
-                )
-                _ = [step async for step in steps]
+            match action:
+                case "read":
+                    await agent.read(trip_id)
+                case "reply":
+                    await agent.reply(trip_id, "any", CONFIRM)
+                case "resume":
+                    await agent.resume(trip_id)
         assert (await saver.aget_tuple(config)).config == before.config
 
     asyncio.run(run())

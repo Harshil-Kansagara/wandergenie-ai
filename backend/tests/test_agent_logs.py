@@ -21,6 +21,7 @@ from tests.helpers.trip_data import (
     stop_ids,
     understood,
 )
+from tests.helpers.trip_runs import send_reply, start_trip
 
 WORDS = "my private words"
 
@@ -36,11 +37,11 @@ def plan(world: TripWorld, *changes: str) -> str:
 
     async def run() -> str:
         agent = TripAgent(world.graph, InMemorySaver(serde=make_serializer()), InMemoryTripStore())
-        steps = [step async for step in agent.start(WORDS)]
-        steps += [step async for step in agent.reply(steps[0].trip_id, CONFIRM)]
+        trip_id = await start_trip(agent, WORDS)
+        await send_reply(agent, trip_id, CONFIRM)
         for words in changes:
-            steps += [step async for step in agent.edit(steps[0].trip_id, words)]
-        return steps[0].trip_id
+            _ = [step async for step in await agent.edit(trip_id, words)]
+        return trip_id
 
     return asyncio.run(run())
 
@@ -71,7 +72,7 @@ def test_time_of_a_step_leaves_out_the_caller(
         agent = TripAgent(
             TripWorld().graph, InMemorySaver(serde=make_serializer()), InMemoryTripStore()
         )
-        async for _ in agent.start(WORDS):
+        async for _ in await agent.start("trip", WORDS):
             clock[0] += 60
 
     asyncio.run(run())

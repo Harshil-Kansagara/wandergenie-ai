@@ -101,11 +101,12 @@ def test_step_arrives_before_the_next_one_starts() -> None:
     world = TripWorld()
     agent = make_agent(world)
     trip_id = start(agent)[0].trip_id
+    question_id = read(agent, trip_id).question_id
 
     async def requests_at_each_draft() -> list[int]:
         return [
             len(world.model.requests)
-            async for step in agent.reply(trip_id, CONFIRM)
+            async for step in await agent.reply(trip_id, question_id, CONFIRM)
             if step.node == "draft_day"
         ]
 
@@ -192,6 +193,84 @@ def test_wrong_kind_of_reply_changes_nothing(
     assert read(agent, trip_id) == before
     assert reply(agent, trip_id, right) != []
     assert call_types(read(agent, trip_id).state)[0] == "TripReading"
+
+
+# The checks come before the first step, so that the API can still answer with an error
+
+
+def test_actions_that_are_not_possible_fail_before_the_first_step() -> None:
+    """Nobody asks for a step here."""
+    agent = make_agent(TripWorld())
+    trip_id = start(agent)[0].trip_id
+    question_id = read(agent, trip_id).question_id
+    with pytest.raises(UnexpectedReplyError):
+        asyncio.run(agent.reply(trip_id, question_id, SKIP))
+    with pytest.raises(CannotEditError):
+        asyncio.run(agent.edit(trip_id, "make day 2 cheaper"))
+    with pytest.raises(CannotResumeError):
+        asyncio.run(agent.resume(trip_id))
+    with pytest.raises(TripNotFoundError):
+        asyncio.run(agent.resume("unknown"))
+
+
+def test_nothing_is_saved_or_paid_for_before_the_first_step() -> None:
+    store, world = InMemoryTripStore(), TripWorld()
+    agent = make_agent(world, store=store)
+    asyncio.run(agent.start("new", "2 days in Goa"))
+    assert asyncio.run(store.find(["new"])) == []
+    assert world.model.requests == []
+
+
+def test_error_does_not_contain_the_id() -> None:
+    """The ID is enough to open a trip, and errors can end up in a log."""
+    agent = make_agent(TripWorld())
+    for action in (agent.read, agent.delete):
+        with pytest.raises(TripNotFoundError) as caught:
+            asyncio.run(action("whole-id"))
+        assert str(caught.value) == "This trip was not found."
+
+
+# Answers to an old question
+
+
+def test_answer_to_an_old_question_is_refused() -> None:
+    """The second click of a double click must not answer the next question."""
+    world = TripWorld(understand=[understood(budget_inr=None), understood()])
+    agent = make_agent(world)
+    trip_id = start(agent)[0].trip_id
+    old = read(agent, trip_id).question_id
+    answer = DetailsReply(text="90000")
+    reply(agent, trip_id, answer)
+
+    before = read(agent, trip_id)
+    assert before.question_id not in (old, None)
+    with pytest.raises(UnexpectedReplyError, match="already answered"):
+        asyncio.run(agent.reply(trip_id, old, answer))
+    assert read(agent, trip_id) == before
+    assert len(world.model.requests) == 2
+
+
+def test_question_keeps_its_id_after_a_restart() -> None:
+    checkpointer = InMemorySaver(serde=make_serializer())
+    trip_id = start(make_agent(TripWorld(), checkpointer))[0].trip_id
+    ids = {read(make_agent(TripWorld(), checkpointer), trip_id).question_id for _ in range(2)}
+    assert len(ids) == 1
+    assert None not in ids
+
+
+def test_same_question_asked_again_has_a_new_id() -> None:
+    agent = make_agent(TripWorld(understand=[understood(destination="Gooa")]))
+    trip_id = start(agent)[0].trip_id
+    first = read(agent, trip_id)
+    reply(agent, trip_id, CONFIRM)  # nothing to confirm, so it asks again
+    second = read(agent, trip_id)
+    assert first.question == second.question
+    assert first.question_id != second.question_id
+
+
+def test_finished_trip_has_no_question_id() -> None:
+    agent = make_agent(TripWorld())
+    assert read(agent, finish(agent)).question_id is None
 
 
 # Continuing a trip that stopped halfway

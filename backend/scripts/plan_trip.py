@@ -24,7 +24,7 @@ from pydantic import SecretStr
 from app.agent.errors import CannotEditError, TripNotFoundError, UnreadableTripError
 from app.agent.serializer import make_serializer
 from app.agent.state import TripState
-from app.agent.trip_agent import SavedTrip, TripAgent, TripStep
+from app.agent.trip_agent import SavedTrip, TripAgent, TripStep, create_trip_id
 from app.core.config import Settings, get_settings
 from app.core.logging import LoggingConfigurator
 from app.core.trip_agent_factory import TripAgentFactory
@@ -118,19 +118,18 @@ async def show_steps(steps: AsyncIterator[TripStep]) -> None:
 async def finish_plan(agent: TripAgent, trip_id: str, ask: Ask) -> SavedTrip:
     """Ask each question until the trip is finished, or stopped halfway."""
     while (trip := await agent.read(trip_id)).question is not None:
-        await show_steps(agent.reply(trip_id, ask_user(trip, ask)))
+        reply = ask_user(trip, ask)
+        await show_steps(await agent.reply(trip_id, trip.question_id, reply))
     return trip
 
 
 async def plan_trip(agent: TripAgent, words: str, ask: Ask, is_saved: bool) -> SavedTrip:
     """Plan a new trip. Its ID is shown first, so that it is known if the script is stopped."""
-    trip_id = None
-    async for step in agent.start(words):
-        if trip_id is None and is_saved:
-            print(f"  {write_open_command(step.trip_id)}")
-        trip_id = step.trip_id
-        if text := write_step(step):
-            print(f"  {text}")
+    trip_id = create_trip_id()
+    steps = await agent.start(trip_id, words)
+    if is_saved:
+        print(f"  {write_open_command(trip_id)}")
+    await show_steps(steps)
     return await finish_plan(agent, trip_id, ask)
 
 
@@ -139,7 +138,7 @@ async def open_trip(agent: TripAgent, trip_id: str, ask: Ask) -> SavedTrip:
     trip = await agent.read(trip_id)
     if trip.is_unfinished:
         print("Continuing where it stopped.\n")
-        await show_steps(agent.resume(trip_id))
+        await show_steps(await agent.resume(trip_id))
     return await finish_plan(agent, trip_id, ask)
 
 
@@ -162,9 +161,9 @@ async def change_trip(agent: TripAgent, trip: SavedTrip, ask: Ask, is_saved: boo
             if command == "undo":
                 await agent.undo(trip.trip_id)
             elif command == "continue" and trip.is_unfinished:
-                await show_steps(agent.resume(trip.trip_id))
+                await show_steps(await agent.resume(trip.trip_id))
             else:
-                await show_steps(agent.edit(trip.trip_id, typed))
+                await show_steps(await agent.edit(trip.trip_id, typed))
         except CannotEditError as error:
             print(error)
             continue

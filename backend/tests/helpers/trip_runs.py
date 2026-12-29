@@ -5,7 +5,7 @@ import asyncio
 from langgraph.checkpoint.memory import InMemorySaver
 
 from app.agent.serializer import make_serializer
-from app.agent.trip_agent import SavedTrip, TripAgent, TripStep
+from app.agent.trip_agent import SavedTrip, TripAgent, TripStep, create_trip_id
 from app.models.conversation import DetailsReply, PlaceReply
 from app.storage.trip_store import InMemoryTripStore
 from tests.helpers.trip_data import CONFIRM, TripWorld
@@ -25,23 +25,36 @@ def find(store: InMemoryTripStore, trip_id: str) -> tuple[str, str]:
     return trip.title, trip.status
 
 
+async def start_trip(agent: TripAgent, words: str = "2 days in Goa") -> str:
+    """Run a new trip until its first question, and return its ID."""
+    trip_id = create_trip_id()
+    async for _ in await agent.start(trip_id, words):
+        pass
+    return trip_id
+
+
+async def send_reply(
+    agent: TripAgent, trip_id: str, answer: DetailsReply | PlaceReply
+) -> list[TripStep]:
+    """Answer the question that the trip has now."""
+    question_id = (await agent.read(trip_id)).question_id or "none"
+    return [step async for step in await agent.reply(trip_id, question_id, answer)]
+
+
 def start(agent: TripAgent, words: str = "2 days in Goa") -> list[TripStep]:
     async def run() -> list[TripStep]:
-        return [step async for step in agent.start(words)]
+        return [step async for step in await agent.start(create_trip_id(), words)]
 
     return asyncio.run(run())
 
 
 def reply(agent: TripAgent, trip_id: str, answer: DetailsReply | PlaceReply) -> list[TripStep]:
-    async def run() -> list[TripStep]:
-        return [step async for step in agent.reply(trip_id, answer)]
-
-    return asyncio.run(run())
+    return asyncio.run(send_reply(agent, trip_id, answer))
 
 
 def resume(agent: TripAgent, trip_id: str) -> list[TripStep]:
     async def run() -> list[TripStep]:
-        return [step async for step in agent.resume(trip_id)]
+        return [step async for step in await agent.resume(trip_id)]
 
     return asyncio.run(run())
 
@@ -50,7 +63,8 @@ def stop_after(agent: TripAgent, trip_id: str, node: str) -> None:
     """Confirm the trip, and close the connection when this node has finished."""
 
     async def run() -> None:
-        steps = agent.reply(trip_id, CONFIRM)
+        question_id = (await agent.read(trip_id)).question_id
+        steps = await agent.reply(trip_id, question_id, CONFIRM)
         async for step in steps:
             if step.node == node:
                 await steps.aclose()
@@ -60,7 +74,7 @@ def stop_after(agent: TripAgent, trip_id: str, node: str) -> None:
 
 def change(agent: TripAgent, trip_id: str, words: str = "make day 2 cheaper") -> list[TripStep]:
     async def run() -> list[TripStep]:
-        return [step async for step in agent.edit(trip_id, words)]
+        return [step async for step in await agent.edit(trip_id, words)]
 
     return asyncio.run(run())
 

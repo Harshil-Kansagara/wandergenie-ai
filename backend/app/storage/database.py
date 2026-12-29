@@ -51,10 +51,11 @@ class Database:
             await TripCheckpointer(self._pool, serde=serializer).setup()
 
     async def create_checkpointer(self, serializer: SerializerProtocol) -> TripCheckpointer:
-        """Raises DatabaseError if the tables are missing, before anything is planned."""
+        """Raises DatabaseError if a table is missing, also our own, before anything is planned."""
         with clear_errors():
             async with self._pool.connection() as connection:
                 await connection.execute("SELECT 1 FROM checkpoint_migrations LIMIT 1")
+                await connection.execute("SELECT 1 FROM trips LIMIT 1")
         return TripCheckpointer(self._pool, serde=serializer)
 
     def create_trip_store(self) -> PostgresTripStore:

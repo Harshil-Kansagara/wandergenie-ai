@@ -173,6 +173,16 @@ def make_answers(today: date) -> dict[str, list[str]]:
             ),
             _write_day(*second_day),
         ],
+        "EditRequest": [json.dumps({"kind": "days", "days": [2], "wish": "start later"})],
+        "DayEdit": [
+            _write_day(
+                (OLD_GOA, "10:00", "12:00", "The historic centre, for the group's main interest."),
+                (CHAPEL, "12:15", "12:45", "A short visit close to Old Goa."),
+                (ANVEET, "13:30", "14:30", "A meal that fits the group's vegetarian diet."),
+                (BRAGANZA_HOUSE, "15:30", "16:45", "A historic house, now a museum."),
+                (CAJI_SQUARE, "19:00", "20:00", "A meal that fits the group's vegetarian diet."),
+            )
+        ],
         "DayRepair": [
             _write_day(
                 *morning,

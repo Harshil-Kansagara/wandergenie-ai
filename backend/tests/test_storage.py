@@ -16,12 +16,13 @@ from pydantic import SecretStr
 from app.agent.errors import TripNotFoundError
 from app.agent.serializer import make_serializer
 from app.agent.state import TripState
-from app.agent.trip_agent import TripAgent
+from app.agent.trip_agent import SavedTrip, TripAgent
 from app.core.config import Settings
 from app.core.logging import LoggingConfigurator
 from app.storage.database import Database
 from app.storage.errors import NOT_SET_UP, UNREACHABLE, DatabaseError
 from app.storage.migrator import Migrator
+from scripts.plan_trip import open_storage
 from scripts.setup_database import set_up
 from tests.helpers.database import make_schema
 from tests.helpers.saved_trips import assert_same_state, load_old_trip, make_full_state
@@ -31,6 +32,8 @@ from tests.helpers.trip_data import (
     TripWorld,
     call_types,
     day,
+    day_with,
+    edit,
     planned,
     stop_ids,
     understood,
@@ -261,3 +264,72 @@ def test_wrong_event_loop_does_not_look_like_a_database_that_is_down() -> None:
 
     with pytest.raises(RuntimeError, match="SelectorEventLoop"):
         asyncio.run(work())
+
+
+# Editing, and the script
+
+
+def test_edit_continues_and_can_be_undone_after_restarts(database_url: SecretStr) -> None:
+    """Every action has its own connections, as when the program starts again."""
+    free_ids = ["beach", "2a", "2b", "lunch", "dinner"]
+    world = TripWorld(
+        edits=[edit("days", days=[2], cheaper=True)],
+        new_days=[BROKEN, BROKEN, day_with(*free_ids)],
+    )
+
+    async def use(action: str, trip_id: str = "") -> SavedTrip:
+        async with Database(database_url) as database:
+            agent = await make_agent(world, database)
+            match action:
+                case "plan":
+                    trip_id = [step.trip_id async for step in agent.start("2 days in Goa")][0]
+                    _ = [step async for step in agent.reply(trip_id, CONFIRM)]
+                case "edit":
+                    _ = [step async for step in agent.edit(trip_id, "make day 2 cheaper")]
+                case "resume":
+                    _ = [step async for step in agent.resume(trip_id)]
+                case "undo":
+                    await agent.undo(trip_id)
+            return await agent.read(trip_id)
+
+    before = run(use("plan"))
+    stopped = run(use("edit", before.trip_id))
+    assert (stopped.is_unfinished, stopped.state["days"]) == (True, before.state["days"])
+
+    changed = run(use("resume", before.trip_id))
+    assert planned(changed.state) == [stop_ids(1), free_ids]
+    assert call_types(changed.state).count("EditRequest") == 1  # the words are not read again
+
+    assert run(use("undo", before.trip_id)).state["days"] == before.state["days"]
+    assert run(use("undo", before.trip_id)).state["days"] == changed.state["days"]
+
+
+async def open_and_close(url: SecretStr, is_required: bool) -> bool:
+    async with open_storage(url, is_required) as storage:
+        return storage.is_saved
+
+
+def test_script_uses_the_database(database_url: SecretStr) -> None:
+    assert run(open_and_close(database_url, is_required=False))
+
+
+def test_script_works_without_a_database(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr("app.storage.database.SECONDS_TO_CONNECT", 1)
+    assert not run(open_and_close(DOWN, is_required=False))
+    output = capsys.readouterr().out
+    assert "This trip will not be saved. The database cannot be reached." in output
+    assert "secret" not in output
+    with pytest.raises(DatabaseError):  # --trip needs the saved trip
+        run(open_and_close(DOWN, is_required=True))
+
+
+def test_missing_list_of_trips_is_found_before_planning(test_database_url: str) -> None:
+    """A database that was set up before the trips table existed."""
+    with make_schema(test_database_url) as url:
+        set_up(url)
+        Migrator(url).downgrade()
+        with pytest.raises(DatabaseError) as caught:
+            run(open_and_close(url, is_required=True))
+    assert str(caught.value) == NOT_SET_UP

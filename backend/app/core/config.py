@@ -33,6 +33,9 @@ class Settings(BaseSettings):
 
     redis_url: SecretStr | None = None
 
+    # The addresses of our web page. A browser lets no other page use the API.
+    cors_origins: list[str] = ["http://localhost:4200"]
+
     # These protect the daily limits of the model and of Geoapify. MODEL=fake has no limits.
     trips_per_visitor_per_day: int = Field(default=3, ge=0)
     changes_per_visitor_per_day: int = Field(default=15, ge=0)

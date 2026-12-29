@@ -12,6 +12,9 @@ ErrorCode = Literal[
     "unreadable",
     "unavailable",
     "unexpected",
+    # Only in a normal answer.
+    "invalid",
+    "too_large",
 ]
 
 

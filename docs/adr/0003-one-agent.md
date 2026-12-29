@@ -1,6 +1,6 @@
 # 3. One agent with fixed steps
 
-Status: accepted, 2026-12-27
+Status: accepted, 2026-12-27. Updated 2026-12-29 with the model's jobs in an edit.
 
 ## Context
 
@@ -18,9 +18,9 @@ support tool calls together with typed output.
 
 ## Decision
 
-Use one agent, built as a LangGraph graph with fixed steps. The model is used for four jobs: understand the
-request, draft a day, repair a day, and work out which days an edit changes. Each job has its own
-instructions and returns a typed answer.
+Use one agent, built as a LangGraph graph with fixed steps. The model is used for five jobs: understand the
+request, draft a day, repair a day, read what the user wants to change, and change a day. Each job has its
+own instructions and returns a typed answer.
 
 The model never calls a tool. Code gets the places and weather and gives them to the model. Code also runs
 the checks and decides what happens next: finish, or repair the failing days, at most 3 times.

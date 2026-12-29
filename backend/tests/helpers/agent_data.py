@@ -28,6 +28,8 @@ def make_state(**changes: Any) -> TripState:
         "failure": None,
         "edit": None,
         "edit_notes": [],
+        "unwanted": set(),
+        "previous": None,
     }
     unknown = changes.keys() - state.keys()
     assert not unknown, f"not in the state: {unknown}"

@@ -6,6 +6,7 @@ from typing import Any
 from uuid import uuid4
 
 from langchain_core.messages import HumanMessage
+from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.types import Command
 
@@ -15,6 +16,7 @@ from app.agent.errors import (
     TripNotFoundError,
     UnexpectedReplyError,
 )
+from app.agent.plan_versions import read_version
 from app.agent.saved_state import check_state, find_new_fields
 from app.agent.state import TripState
 from app.agent.trip_graph import TripGraph
@@ -94,6 +96,8 @@ class TripAgent:
             "failure": None,
             "edit": None,
             "edit_notes": [],
+            "unwanted": set(),
+            "previous": None,
         }
 
         # Before the first step is saved, so that every saved trip is in the list.
@@ -132,11 +136,7 @@ class TripAgent:
         CannotEditError if the trip is not finished. The trip does not change then.
         """
         saved = await self.read(trip_id)
-        if saved.question is not None:
-            raise CannotEditError("This trip is waiting for your answer. Please answer it first.")
-        # When only an edit stopped, the plan itself is finished.
-        if saved.is_unfinished and saved.state["edit"] is None:
-            raise CannotEditError("This trip is not finished yet. Please continue it first.")
+        self._check_plan_is_finished(saved)
         if not words.strip():
             raise CannotEditError("Please say what you want to change.")
 
@@ -148,6 +148,32 @@ class TripAgent:
         }
         async for step in self._continue(saved, saved.new_fields | changes):
             yield step
+
+    async def undo(self, trip_id: str) -> SavedTrip:
+        """Go back to the plan before the last change, without a model. A second undo returns it.
+
+        A change that stopped halfway is only cancelled, because it did not change the plan yet.
+        Raises TripNotFoundError, or CannotEditError if there is nothing to undo.
+        """
+        saved = await self.read(trip_id)
+        self._check_plan_is_finished(saved)
+        previous = saved.state["previous"]
+        if saved.is_unfinished:
+            changes = {"edit_notes": ["The change that stopped halfway was cancelled."]}
+        elif previous is None:
+            raise CannotEditError("There is no change to undo.")
+        else:
+            changes = {**dict(previous), "previous": read_version(saved.state), "edit_notes": []}
+
+        # As the last step of an edit, so that nothing runs after it.
+        await self._graph.aupdate_state(
+            self._config(trip_id),
+            saved.new_fields | changes | {"edit": None, "failure": None},
+            as_node="finish_edit",
+        )
+        saved = await self.read(trip_id)
+        await self._update_list(saved, saved.status)
+        return saved
 
     async def resume(self, trip_id: str) -> AsyncIterator[TripStep]:
         """Continue a trip that stopped halfway. Finished steps are kept and not paid for again.
@@ -178,13 +204,7 @@ class TripAgent:
 
         Raises TripNotFoundError, or UnreadableTripError if its data does not fit our types.
         """
-        config = {
-            "configurable": {
-                "thread_id": trip_id,
-            }
-        }
-
-        snapshot = await self._graph.aget_state(config)
+        snapshot = await self._graph.aget_state(self._config(trip_id))
 
         if not snapshot.values:
             raise TripNotFoundError(f"Trip {trip_id} was not found.")
@@ -211,6 +231,13 @@ class TripAgent:
         await self._checkpointer.adelete_thread(trip_id)
         if not await self._store.delete(trip_id):
             raise TripNotFoundError(f"Trip {trip_id} was not found.")
+
+    def _check_plan_is_finished(self, saved: SavedTrip) -> None:
+        if saved.question is not None:
+            raise CannotEditError("This trip is waiting for your answer. Please answer it first.")
+        # When only an edit stopped, the plan itself is finished.
+        if saved.is_unfinished and saved.state["edit"] is None:
+            raise CannotEditError("This trip is not finished yet. Please continue it first.")
 
     async def _continue(
         self, saved: SavedTrip, input: dict[str, Any] | Command | None
@@ -239,16 +266,10 @@ class TripAgent:
         trip_id: str,
         input: dict[str, Any] | Command | None,
     ) -> AsyncIterator[TripStep]:
-        config = {
-            "configurable": {
-                "thread_id": trip_id,
-            }
-        }
-
         started = monotonic()
         async for part in self._graph.astream(
             input,
-            config=config,
+            config=self._config(trip_id),
             stream_mode=["updates"],
             version="v2",
             # Save each step before the next one starts, so that a crash cannot lose it.
@@ -268,6 +289,9 @@ class TripAgent:
 
         saved = await self.read(trip_id)
         await self._update_list(saved, saved.status)
+
+    def _config(self, trip_id: str) -> RunnableConfig:
+        return {"configurable": {"thread_id": trip_id}}
 
     def _log_step(self, trip_id: str, node: str, seconds: float) -> None:
         # Only the start of the ID, because the whole ID is enough to open the trip.

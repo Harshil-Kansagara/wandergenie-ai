@@ -1,3 +1,4 @@
+from collections.abc import Set
 from dataclasses import dataclass
 from datetime import date
 
@@ -20,3 +21,5 @@ class PlanContext:
     places: dict[str, Place]
     # None means there is no forecast for that date.
     weather: dict[date, DailyWeather | None]
+    # The IDs of places the user does not want.
+    unwanted: Set[str] = frozenset()

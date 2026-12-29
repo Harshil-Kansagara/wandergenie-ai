@@ -11,7 +11,16 @@ from app.agent.serializer import make_serializer
 from app.agent.trip_agent import TripAgent
 from app.core.logging import LocalFormatter
 from app.storage.trip_store import InMemoryTripStore
-from tests.helpers.trip_data import BROKEN, CONFIRM, TripWorld, day, edit, understood
+from tests.helpers.trip_data import (
+    BROKEN,
+    CONFIRM,
+    TripWorld,
+    day,
+    day_with,
+    edit,
+    stop_ids,
+    understood,
+)
 
 WORDS = "my private words"
 
@@ -121,6 +130,17 @@ def test_logs_contain_nothing_the_user_or_the_model_wrote(logs: pytest.LogCaptur
     text = "\n".join(LocalFormatter().format(r) for r in logs.records if r.name.startswith("app"))
     assert "Plan checked" in text
     for private in (WORDS, "Goa", "Jain", "old forts", "90000", "Quiet", "invented"):
+        assert private not in text
+
+
+def test_logs_never_contain_the_wish_for_a_day(logs: pytest.LogCaptureFixture) -> None:
+    wish = edit("days", days=[1], wish="secret proposal", more_of=["hidden caves"])
+    world = TripWorld(edits=[wish], new_days=[day(1), day_with("beach", *stop_ids(1)[1:])])
+    plan(world, "my private change")
+    text = "\n".join(LocalFormatter().format(r) for r in logs.records)
+    assert [entry["good_enough"] for entry in find(logs, "Day changed")] == [False, True]
+    assert "node=finish_edit" in text
+    for private in ("private change", "secret", "hidden", "beach"):
         assert private not in text
 
 

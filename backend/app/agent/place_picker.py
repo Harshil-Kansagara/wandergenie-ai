@@ -1,6 +1,7 @@
-import re
+from collections.abc import Sequence
 from datetime import date, time
 
+from app.agent.place_kinds import is_kind
 from app.checks.cost_estimator import CostEstimator
 from app.checks.distance import straight_km
 from app.checks.opening_hours_reader import OpeningHoursReader
@@ -22,26 +23,6 @@ HALF_HOURS = [
     for first in (True, False)
 ]
 
-# The start of a word the user may say, and the kinds of place that fit. Only the start, so that
-# "religio" matches both "religion" and "religious". A kind that is not here still matches its own
-# name, such as "zoo".
-INTEREST_KINDS = {
-    "histor": {
-        *("museum", "fort", "castle", "ruins", "archaeological_site", "monument", "memorial"),
-        *("historic", "palace", "manor", "tomb"),
-    },
-    "art": {"museum", "gallery", "artwork"},
-    "temple": {"place_of_worship"},
-    "church": {"place_of_worship"},
-    "mosque": {"place_of_worship"},
-    "religio": {"place_of_worship"},
-    "spiritual": {"place_of_worship"},
-    "nature": {"park", "beach", "viewpoint", "garden", "nature_reserve", "peak"},
-    "wildlife": {"zoo", "nature_reserve", "aquarium"},
-    "animal": {"zoo", "nature_reserve", "aquarium"},
-    "view": {"viewpoint"},
-}
-
 
 class PlacePicker:
     """Chooses the short list of places the model may use for one day. No model or network."""
@@ -50,11 +31,19 @@ class PlacePicker:
         self._hours_reader = hours_reader
         self._estimator = estimator
 
-    def pick(self, day_number: int, context: PlanContext, free_first: bool = False) -> list[Place]:
+    def pick(
+        self,
+        day_number: int,
+        context: PlanContext,
+        free_first: bool = False,
+        more_of: Sequence[str] = (),
+    ) -> list[Place]:
         """Return the sights, best first, and then the restaurants.
 
         If the day is already planned, its suitable places stay on the list, for a repair.
         free_first: put sights without an entry fee before the others, to save money.
+        more_of: kinds of places the user wants more of. They come first, and the day may move to
+        the area that has the most of them.
         """
         day = context.request.date_of(day_number)
         used: set[str] = set()
@@ -62,20 +51,25 @@ class PlacePicker:
         for number, planned in enumerate(context.days, start=1):
             (current if number == day_number else used).update(s.place_id for s in planned.stops)
 
+        if more_of:
+            current = set()  # the old area may not have any of them
+
         suitable = [place for place in context.places.values() if self._fits(place, day, context)]
         sights = [p for p in suitable if not p.serves_food and p.id not in used]
         restaurants = [place for place in suitable if place.serves_food]
 
-        middle = self._find_middle(sights, restaurants, current, context)
+        middle = self._find_middle(sights, restaurants, current, context, more_of)
         if middle is None:
             return restaurants[:MAX_RESTAURANTS]
         return [
-            *self._pick_sights(sights, middle, current, context, free_first),
-            *self._pick_restaurants(restaurants, middle, current, used, context),
+            *self._pick_sights(sights, middle, current, context, free_first, more_of),
+            *self._pick_restaurants(restaurants, middle, current, used, context, more_of),
         ]
 
     def _fits(self, place: Place, day: date, context: PlanContext) -> bool:
-        """Leave out places that would certainly give an error."""
+        """Leave out places the user does not want, or that would certainly give an error."""
+        if place.id in context.unwanted:
+            return False
         if place.serves_food:
             diets = context.request.diet or set()
             if any(place.diet_options.get(diet) is False for diet in diets):
@@ -100,6 +94,7 @@ class PlacePicker:
         restaurants: list[Place],
         current: set[str],
         context: PlanContext,
+        more_of: Sequence[str],
     ) -> Place | None:
         """Return the sight with the best sights around it, and with restaurants for the meals.
 
@@ -107,11 +102,13 @@ class PlacePicker:
         """
         limit = MAX_SIGHTS[context.request.pace]
 
-        def rate(middle: Place) -> tuple[bool, int]:
+        def rate(middle: Place) -> tuple[bool, int, int]:
             meals = sum(straight_km(middle, place) <= NEAR_KM for place in restaurants)
             near = [place for place in sights if straight_km(middle, place) <= NEAR_KM]
             scores = sorted((self._score(place, context) for place in near), reverse=True)
-            return meals >= MEALS, sum(scores[:limit])
+            # Before the score, or many good museums would win when the user asks for beaches.
+            wanted = sum(self._is_wanted(place, more_of) for place in near)
+            return meals >= MEALS, wanted, sum(scores[:limit])
 
         planned = [sight for sight in sights if sight.id in current]
         return max(planned or sights, key=rate, default=None)
@@ -123,14 +120,16 @@ class PlacePicker:
         current: set[str],
         context: PlanContext,
         free_first: bool,
+        more_of: Sequence[str],
     ) -> list[Place]:
-        def rank(sight: Place) -> tuple[bool, bool, bool, int, float]:
+        def rank(sight: Place) -> tuple[bool, bool, bool, bool, int, float]:
             km = straight_km(middle, sight)
             is_far = km > NEAR_KM
             # Among far sights only the distance counts, because they are there to fill the list.
             score = 0 if is_far else -self._score(sight, context)
             costs_money = free_first and not self._estimator.is_free(sight, context)
-            return sight.id not in current, is_far, costs_money, score, km
+            is_other = not self._is_wanted(sight, more_of)
+            return sight.id not in current, is_far, is_other, costs_money, score, km
 
         return sorted(sights, key=rank)[: MAX_SIGHTS[context.request.pace]]
 
@@ -141,30 +140,24 @@ class PlacePicker:
         current: set[str],
         used: set[str],
         context: PlanContext,
+        more_of: Sequence[str],
     ) -> list[Place]:
         diets = context.request.diet or set()
 
-        def rank(place: Place) -> tuple[bool, bool, int, bool, float]:
+        def rank(place: Place) -> tuple[bool, bool, int, bool, bool, float]:
             km = straight_km(middle, place)
             offered = sum(place.diet_options.get(diet) is True for diet in diets)
+            is_other = not self._is_wanted(place, more_of)
+            is_far = km > NEAR_KM
             # The diet first: eating at the same place twice is better than not being able to eat.
-            return place.id not in current, km > NEAR_KM, -offered, place.id in used, km
+            return place.id not in current, is_far, -offered, is_other, place.id in used, km
 
         return sorted(restaurants, key=rank)[:MAX_RESTAURANTS]
 
+    def _is_wanted(self, place: Place, more_of: Sequence[str]) -> bool:
+        return any(is_kind(place, kind) for kind in more_of)
+
     def _score(self, sight: Place, context: PlanContext) -> int:
         """Return 1 to 4. An interest of the user counts more than a well-known sight."""
-        matches = any(self._matches(sight, interest) for interest in context.request.interests)
+        matches = any(is_kind(sight, interest) for interest in context.request.interests)
         return 1 + 2 * matches + bool(sight.wikidata_id)
-
-    def _matches(self, sight: Place, interest: str) -> bool:
-        words = re.findall(r"\w+", interest.casefold())
-        own_name = sight.kind.replace("_", " ")
-        return any(
-            word.startswith(own_name)
-            or any(
-                word.startswith(start) and sight.kind in kinds
-                for start, kinds in INTEREST_KINDS.items()
-            )
-            for word in words
-        )

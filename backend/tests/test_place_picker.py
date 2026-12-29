@@ -1,3 +1,4 @@
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -97,6 +98,13 @@ def test_restaurant_that_states_no_to_a_diet_is_left_out() -> None:
     assert pick(places, diet={Diet.VEGAN}) == ["unknown"]
 
 
+def test_unwanted_place_is_left_out_also_on_the_day_that_has_it() -> None:
+    places = [sight("a"), sight("b"), food("f1"), food("f2")]
+    context = make_context([make_stop("a"), make_stop("f1")], places=places)
+    context = replace(context, unwanted={"a", "f1"})
+    assert [place.id for place in PICKER.pick(1, context)] == ["b", "f2"]
+
+
 # Where the day takes place
 
 
@@ -138,6 +146,7 @@ def test_known_sights_and_interests_come_first() -> None:
         ("religion", "place_of_worship"),
         ("religious sites", "place_of_worship"),
         ("nature", "park"),
+        ("art galleries", "gallery"),
         ("zoos", "zoo"),  # not in the table, but it is the name of the kind
     ],
 )
@@ -155,6 +164,21 @@ def test_free_sights_come_first_only_to_save_money() -> None:
     context = make_context([], places=places, travellers=2)
     assert [place.id for place in PICKER.pick(1, context)] == ["paid", "free"]
     assert [place.id for place in PICKER.pick(1, context, free_first=True)] == ["free", "paid"]
+
+
+def test_more_of_a_kind_comes_first_and_can_move_the_day() -> None:
+    """Without this, "more beaches" for a day in the city would offer none."""
+    city = [sight(f"m{n}", n / 10, wikidata_id=f"Q{n}") for n in range(12)]
+    coast = [sight(f"beach{n}", 50 + n, kind="beach") for n in range(3)]
+    foods = [food("f1"), food("f2"), food("f3", 50), food("cafe", 51, kind="cafe")]
+    context = make_context([make_stop("m0")], places=city + coast + foods, interests=["museums"])
+
+    def pick_more(*more_of: str) -> list[str]:
+        return [place.id for place in PICKER.pick(1, context, more_of=more_of)]
+
+    assert pick_more()[0] == "m0"
+    assert set(pick_more("beaches")[:3]) == {"beach0", "beach1", "beach2"}
+    assert pick_more("beaches", "cafes")[10] == "cafe"
 
 
 # Restaurants

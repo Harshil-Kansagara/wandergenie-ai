@@ -11,7 +11,7 @@ class UnexpectedReplyError(Exception):
 
 
 class CannotEditError(Exception):
-    """The trip is not finished, or nothing was asked. The message may be shown to the user."""
+    """The trip is not finished, or there is nothing to change or undo. The message may be shown."""
 
 
 class CannotResumeError(Exception):

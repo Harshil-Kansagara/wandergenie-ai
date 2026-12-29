@@ -56,6 +56,15 @@ This day was planned before, and it has problems. Return the whole day with ever
 - Only this day can change. If a problem suggests another day, choose another place instead."""
 )
 
+EDIT_DAY = (
+    DRAFT
+    + """
+
+This day is already planned, and the user wants to change it. Return the whole day.
+- The user's wish is the most important. Change as many stops as it needs.
+- Keep the other stops, unless their times must move."""
+)
+
 READ_EDIT = """\
 You read one change to a finished trip plan. Do not plan anything. Only fill in what the user \
 asks for. Use null for everything they did not say. Never guess.

@@ -9,17 +9,21 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command, interrupt
 
+from app.agent.check_log import log_check
 from app.agent.day_planner import DayPlanner
 from app.agent.edit_steps import EditSteps
 from app.agent.failure_text import make_failure
 from app.agent.plan_repairer import PlanRepairer
+from app.agent.plan_versions import make_context, read_version
 from app.agent.request_reader import RequestReader
 from app.agent.routing import (
     MAX_DAY_REPAIRS,
     route_after_check,
     route_after_draft,
+    route_after_read_edit,
     route_after_travel_data,
     route_after_understand,
+    route_edit_days,
     route_start,
 )
 from app.agent.state import TripState
@@ -28,11 +32,10 @@ from app.checks.plan_checker import PlanChecker
 from app.checks.plan_context import PlanContext
 from app.llm.errors import ModelCallError
 from app.models.conversation import DetailsReply, PlaceReply, Question
-from app.models.plan import Problem
 from app.models.trip_failure import TripFailure
 from app.travel.errors import TravelDataError
 from app.travel.place_source import PlaceSource
-from app.travel.weather_source import WeatherSource, pick_days
+from app.travel.weather_source import WeatherSource
 
 logger = logging.getLogger(__name__)
 
@@ -83,6 +86,10 @@ class TripGraph:
         graph.add_node("check", self._check)
         graph.add_node("repair", self._repair)
         graph.add_node("read_edit", self._edit_steps.read)
+        graph.add_node("prepare_edit", self._edit_steps.prepare)
+        graph.add_node("plan_edit_day", self._edit_steps.plan_day)
+        graph.add_node("check_edit", self._edit_steps.check)
+        graph.add_node("finish_edit", self._edit_steps.finish)
 
         graph.add_conditional_edges(
             START,
@@ -93,6 +100,7 @@ class TripGraph:
                 "draft_day": "draft_day",
                 "check": "check",
                 "read_edit": "read_edit",
+                "plan_edit_day": "plan_edit_day",
             },
         )
 
@@ -140,7 +148,28 @@ class TripGraph:
 
         graph.add_edge("repair", "check")
 
-        graph.add_edge("read_edit", END)
+        graph.add_conditional_edges(
+            "read_edit",
+            route_after_read_edit,
+            {
+                "prepare_edit": "prepare_edit",
+                "finish": END,
+            },
+        )
+
+        for node in ("prepare_edit", "plan_edit_day"):
+            graph.add_conditional_edges(
+                node,
+                route_edit_days,
+                {
+                    "plan_edit_day": "plan_edit_day",
+                    "check_edit": "check_edit",
+                    "finish": END,
+                },
+            )
+
+        graph.add_edge("check_edit", "finish_edit")
+        graph.add_edge("finish_edit", END)
 
         return graph.compile(checkpointer=checkpointer)
 
@@ -328,7 +357,7 @@ class TripGraph:
     async def _check(self, state: TripState) -> dict[str, Any]:
         """Run the checks. The errors of the first run, without warnings, go in first_errors."""
         problems = self._checker.check(self._make_context(state))
-        self._log_check(problems)
+        log_check(problems)
 
         updates: dict[str, Any] = {
             "problems": problems,
@@ -364,29 +393,5 @@ class TripGraph:
             "failure": failure,
         }
 
-    def _log_check(self, problems: list[Problem]) -> None:
-        failed = [problem.check for problem in problems if problem.severity == "error"]
-        fields = {
-            "errors": len(failed),
-            "warnings": len(problems) - len(failed),
-            "failed": ",".join(sorted(set(failed))) or "none",
-        }
-        logger.info("Plan checked", extra={"fields": fields})
-
     def _make_context(self, state: TripState) -> PlanContext:
-        """Turn the state into what the planner and the checks need. See pick_days."""
-        request = state["request"]
-
-        weather = pick_days(
-            state["forecast"],
-            request.start_date,
-            request.days,
-        )
-
-        return PlanContext(
-            request=request,
-            location=state["location"],
-            days=state["days"],
-            places=state["places"],
-            weather=weather,
-        )
+        return make_context(read_version(state), state)

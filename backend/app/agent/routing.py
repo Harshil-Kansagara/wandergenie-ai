@@ -1,6 +1,7 @@
 from typing import Literal
 
 from app.agent.state import TripState
+from app.enums.edit_kind import EditKind
 from app.models.trip_failure import StartStep
 
 MAX_REPAIRS = 3  # rounds
@@ -70,3 +71,21 @@ def route_after_check(state: TripState) -> Literal["repair", "finish"]:
         return "finish"
 
     return "repair"
+
+
+def route_after_read_edit(state: TripState) -> Literal["prepare_edit", "finish"]:
+    """Finish after a failure, or if the change is not possible.
+
+    The other kinds of change are only read for now.
+    """
+    edit = state["edit"]
+    if state["failure"] is not None or edit is None or edit.request.kind != EditKind.DAYS:
+        return "finish"
+    return "prepare_edit"
+
+
+def route_edit_days(state: TripState) -> Literal["plan_edit_day", "check_edit", "finish"]:
+    """Plan until no day is left, and then check the whole copy. Finish after a failure."""
+    if state["failure"] is not None:
+        return "finish"
+    return "plan_edit_day" if state["edit"].days_to_plan else "check_edit"

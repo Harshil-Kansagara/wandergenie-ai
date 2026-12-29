@@ -47,7 +47,7 @@ class StopCountCheck(PlanCheck):
         if count >= MEALS:
             return None
 
-        possible = min(MEALS, len(restaurants))
+        possible = min(MEALS, sum(self._is_allowed(id_, day, context) for id_ in restaurants))
         if count < possible:
             message = f"Places to eat on this day: {count}. Plan at least {possible}."
             return Problem(day=day_number, check=self.name, message=message, severity="error")
@@ -63,6 +63,10 @@ class StopCountCheck(PlanCheck):
             place.diet_options.get(diet) is not False for diet in diets
         )
 
+    def _is_allowed(self, place_id: str, day: DayPlan, context: PlanContext) -> bool:
+        """Leave out a place the user does not want, unless this day still has it."""
+        return place_id not in context.unwanted or any(s.place_id == place_id for s in day.stops)
+
     def _count_suitable(self, day: DayPlan, context: PlanContext) -> int:
         """Count the sights this day could use, and restaurants for its meals.
 
@@ -74,6 +78,8 @@ class StopCountCheck(PlanCheck):
         )
         sights = restaurants = 0
         for place in context.places.values():
+            if not self._is_allowed(place.id, day, context):
+                continue
             if place.serves_food:
                 restaurants += self._can_eat_at(place, context)
             elif place.id not in used and not (avoid_outdoors and place.indoor is False):

@@ -51,6 +51,10 @@ class DayRepair(DayDraft):
     """All the stops of the repaired day."""
 
 
+class DayEdit(DayDraft):
+    """All the stops of the changed day."""
+
+
 class Problem(BaseModel):
     """Something a check found."""
 

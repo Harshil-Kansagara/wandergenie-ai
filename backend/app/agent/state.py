@@ -10,6 +10,7 @@ from app.models.edit import Edit
 from app.models.location import Location
 from app.models.place import Place
 from app.models.plan import DayPlan, Problem
+from app.models.plan_version import PlanVersion
 from app.models.trip import TripRequest
 from app.models.trip_failure import StartStep, TripFailure
 
@@ -38,6 +39,8 @@ class TripState(TypedDict):
     days: list[DayPlan]
     problems: list[Problem]
     first_errors: list[Problem] | None
+    # The IDs of places the user does not want. They are never offered again.
+    unwanted: set[str]
 
     repairs: int
     last_repair_helped: bool | None
@@ -49,3 +52,5 @@ class TripState(TypedDict):
     edit: Edit | None
     # What the user should know about the last change.
     edit_notes: list[str]
+    # The plan before the last change, for undo.
+    previous: PlanVersion | None

@@ -18,6 +18,7 @@ from app.enums.pace import Pace
 from app.models.call_record import CallRecord
 from app.models.edit import Edit, EditRequest
 from app.models.plan import DayPlan
+from app.models.plan_version import PlanVersion
 from app.models.trip import TripRequest
 from app.models.trip_failure import TripFailure
 from tests.helpers.agent_data import make_failure, make_problem, make_state
@@ -25,6 +26,15 @@ from tests.helpers.plan_data import GOA, START, make_place, make_stop, make_weat
 from tests.helpers.trip_data import NOW
 
 DATA = Path(__file__).parents[1] / "data"
+
+
+VERSION = PlanVersion(
+    request=TripRequest(start_date=START, diet={Diet.VEGAN}),
+    forecast=[weather for weather in make_weather(2).values() if weather],
+    days=[DayPlan(date=START, stops=[make_stop("fort")])],
+    problems=[make_problem("error")],
+    unwanted={"cafe"},
+)
 
 
 def make_full_state() -> TripState:
@@ -48,8 +58,15 @@ def make_full_state() -> TripState:
         edit=Edit(
             words="vegan now",
             request=EditRequest(kind=EditKind.DIET, diet={Diet.VEGAN}, start_date=START),
+            plan=VERSION,
+            locked_days={1},
+            days_to_plan=[2],
+            last_problem="The new day is the same as before.",
+            repairs=1,
         ),
         edit_notes=["Your food needs have changed."],
+        unwanted={"museum"},
+        previous=VERSION,
     )
 
 
@@ -68,6 +85,8 @@ def assert_same_state(loaded: TripState, state: TripState) -> None:
     assert type(loaded["edit"].request) is EditRequest
     assert type(loaded["edit"].request.kind) is EditKind
     assert [type(diet) for diet in loaded["edit"].request.diet] == [Diet]
+    assert type(loaded["edit"].plan) is type(loaded["previous"]) is PlanVersion
+    assert type(loaded["previous"].days[0].stops[0].start) is time
 
 
 async def load_old_trip(name: str, checkpointer: BaseCheckpointSaver, trip_id: str) -> None:

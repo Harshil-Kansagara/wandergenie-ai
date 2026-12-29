@@ -3,13 +3,14 @@ import math
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 
 from app.agent.clean_text import clean_text
-from app.agent.prompts import DRAFT, REPAIR, write_date
+from app.agent.prompts import DRAFT, EDIT_DAY, REPAIR, write_date
 from app.agent.short_ids import write_short_ids
 from app.checks.cost_estimator import CostEstimator
 from app.checks.plan_context import PlanContext
 from app.checks.rain import is_wet
 from app.checks.stop_count_check import MEALS, MIN_STOPS
 from app.enums.pace import Pace
+from app.models.edit import EditRequest
 from app.models.place import Place
 from app.models.plan import DayPlan, Problem
 
@@ -20,7 +21,7 @@ KM_PER_DEGREE = 111.2  # of latitude
 
 
 class DayPromptWriter:
-    """Writes the messages that ask the model to draft or repair one day."""
+    """Writes the messages that ask the model to draft, repair or change one day."""
 
     def __init__(self, estimator: CostEstimator) -> None:
         self._estimator = estimator
@@ -54,6 +55,39 @@ class DayPromptWriter:
             SystemMessage(REPAIR.format(low=low, high=max(high, stops), stops=stops)),
             HumanMessage("\n\n".join(parts)),
         ]
+
+    def write_edit(
+        self,
+        day_number: int,
+        places: list[Place],
+        wish: EditRequest,
+        last_problem: str | None,
+        context: PlanContext,
+    ) -> list[BaseMessage]:
+        """last_problem: why the last answer was not good enough, or None for the first try."""
+        day = context.days[day_number - 1]
+        low, high = self._stop_limits(places, context)
+        parts = [
+            self._describe(day_number, places, context, show_free=wish.cheaper),
+            f"The day now:\n{self._write_stops(day, places, context)}",
+            f"The user wants: {self._write_wish(wish)}",
+        ]
+        if last_problem:
+            parts.append(f"Your last answer did not work: {clean_text(last_problem)}")
+        return [
+            SystemMessage(EDIT_DAY.format(low=low, high=high)),
+            HumanMessage("\n\n".join(parts)),
+        ]
+
+    def _write_wish(self, wish: EditRequest) -> str:
+        """Also say what code will check, because the words of the user may be unclear."""
+        parts = [clean_text(wish.wish)] if wish.wish else []
+        if wish.cheaper:
+            parts.append("lower entry fees and shorter distances than now")
+        parts += [f"more {clean_text(kind)} than now" for kind in wish.more_of]
+        if wish.avoid_stops:
+            parts.append("other places instead of the stops that are not in the list")
+        return "; ".join(parts)
 
     def _stop_limits(self, places: list[Place], context: PlanContext) -> tuple[int, int]:
         """Return how many stops to ask for. Never more than the list allows."""

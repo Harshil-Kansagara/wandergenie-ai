@@ -14,8 +14,6 @@ from app.agent.errors import (
     UnexpectedReplyError,
 )
 from app.agent.serializer import make_serializer
-from app.agent.trip_agent import SavedTrip, TripAgent, TripStep
-from app.enums.edit_kind import EditKind
 from app.models.conversation import DetailsReply, PlaceReply
 from app.storage.errors import DatabaseError
 from app.storage.trip_store import InMemoryTripStore
@@ -29,10 +27,23 @@ from tests.helpers.trip_data import (
     TripWorld,
     call_types,
     day,
+    day_with,
     edit,
     planned,
     stop_ids,
     understood,
+)
+from tests.helpers.trip_runs import (
+    change,
+    find,
+    finish,
+    make_agent,
+    nodes,
+    read,
+    reply,
+    resume,
+    start,
+    stop_after,
 )
 
 
@@ -42,75 +53,6 @@ def rate_limit() -> groq.RateLimitError:
     request = httpx.Request("POST", "https://example.com")
     response = httpx.Response(429, headers={"retry-after": "7200"}, request=request)
     return groq.RateLimitError("limit", response=response, body=None)
-
-
-def make_agent(
-    world: TripWorld,
-    checkpointer: InMemorySaver | None = None,
-    store: InMemoryTripStore | None = None,
-) -> TripAgent:
-    checkpointer = checkpointer or InMemorySaver(serde=make_serializer())
-    return TripAgent(world.graph, checkpointer, store or InMemoryTripStore())
-
-
-def find(store: InMemoryTripStore, trip_id: str) -> tuple[str, str]:
-    [trip] = asyncio.run(store.find([trip_id]))
-    return trip.title, trip.status
-
-
-def start(agent: TripAgent, words: str = "2 days in Goa") -> list[TripStep]:
-    async def run() -> list[TripStep]:
-        return [step async for step in agent.start(words)]
-
-    return asyncio.run(run())
-
-
-def reply(agent: TripAgent, trip_id: str, answer: DetailsReply | PlaceReply) -> list[TripStep]:
-    async def run() -> list[TripStep]:
-        return [step async for step in agent.reply(trip_id, answer)]
-
-    return asyncio.run(run())
-
-
-def resume(agent: TripAgent, trip_id: str) -> list[TripStep]:
-    async def run() -> list[TripStep]:
-        return [step async for step in agent.resume(trip_id)]
-
-    return asyncio.run(run())
-
-
-def stop_after(agent: TripAgent, trip_id: str, node: str) -> None:
-    """Confirm the trip, and close the connection when this node has finished."""
-
-    async def run() -> None:
-        steps = agent.reply(trip_id, CONFIRM)
-        async for step in steps:
-            if step.node == node:
-                await steps.aclose()
-
-    asyncio.run(run())
-
-
-def change(agent: TripAgent, trip_id: str, words: str = "make day 2 cheaper") -> list[TripStep]:
-    async def run() -> list[TripStep]:
-        return [step async for step in agent.edit(trip_id, words)]
-
-    return asyncio.run(run())
-
-
-def finish(agent: TripAgent) -> str:
-    """Plan a trip, and return its ID."""
-    trip_id = start(agent)[0].trip_id
-    reply(agent, trip_id, CONFIRM)
-    return trip_id
-
-
-def read(agent: TripAgent, trip_id: str) -> SavedTrip:
-    return asyncio.run(agent.read(trip_id))
-
-
-def nodes(steps: list[TripStep]) -> list[str]:
-    return [step.node for step in steps]
 
 
 def test_start_runs_until_the_first_question() -> None:
@@ -446,26 +388,15 @@ def test_delete_that_stopped_halfway_can_be_repeated(monkeypatch: pytest.MonkeyP
 # Changing a finished plan
 
 CHEAPER = edit("days", days=[2], cheaper=True)
-
-
-def test_edit_is_read_and_the_plan_stays() -> None:
-    agent = make_agent(TripWorld(edits=[CHEAPER]))
-    trip_id = finish(agent)
-    before = read(agent, trip_id).state
-    assert nodes(change(agent, trip_id, " make day 2 cheaper ")) == ["read_edit"]
-
-    state = read(agent, trip_id).state
-    assert state["edit"].words == "make day 2 cheaper"
-    assert (state["edit"].request.kind, state["edit"].request.days) == (EditKind.DAYS, [2])
-    assert call_types(state) == [*call_types(before), "EditRequest"]
-    changed = {"edit", "calls", "start_at"}
-    assert {name for name in before if state[name] != before[name]} == changed
+FREE_IDS = ["beach", "2a", "2b", "lunch", "dinner"]
+FREE_DAY = day_with(*FREE_IDS)
 
 
 def test_impossible_edit_is_explained_and_changes_nothing() -> None:
     store = InMemoryTripStore()
     agent = make_agent(
-        TripWorld(edits=[edit("days", days=[5], cheaper=True), CHEAPER]), store=store
+        TripWorld(edits=[edit("days", days=[5], cheaper=True), CHEAPER], new_days=[FREE_DAY]),
+        store=store,
     )
     trip_id = finish(agent)
     before = read(agent, trip_id).state
@@ -481,20 +412,20 @@ def test_impossible_edit_is_explained_and_changes_nothing() -> None:
     assert find(store, trip_id)[1] == "finished"
 
     change(agent, trip_id)
-    assert read(agent, trip_id).state["edit_notes"] == []  # the old note is gone
+    assert "day 5" not in " ".join(read(agent, trip_id).state["edit_notes"])  # the old note is gone
 
 
 def test_edit_that_failed_can_be_continued() -> None:
-    agent = make_agent(TripWorld(edits=[BROKEN, BROKEN, CHEAPER]))
+    agent = make_agent(TripWorld(edits=[BROKEN, BROKEN, CHEAPER], new_days=[FREE_DAY]))
     trip_id = finish(agent)
     before = read(agent, trip_id).state
     change(agent, trip_id)
     stopped = read(agent, trip_id)
     assert (stopped.is_unfinished, stopped.state["days"]) == (True, before["days"])
 
-    assert nodes(resume(agent, trip_id)) == ["read_edit"]
+    assert nodes(resume(agent, trip_id))[0] == "read_edit"
     trip = read(agent, trip_id)
-    assert trip.state["edit"].request.days == [2]
+    assert planned(trip.state)[1] == FREE_IDS
     assert not trip.is_unfinished
 
 

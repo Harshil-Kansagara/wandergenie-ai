@@ -32,6 +32,7 @@ from app.agent.state import TripState
 from app.agent.trip_agent import SavedTrip, TripAgent, TripStep
 from app.agent.trip_graph import TripGraph
 from app.agent.trip_questions import TripQuestions
+from app.agent.wish_rules import WishRules
 from app.checks.budget_check import BudgetCheck
 from app.checks.cost_estimator import CostEstimator
 from app.checks.country_costs import COSTS
@@ -89,7 +90,12 @@ def create_agent(
         ]
     )
     edit_steps = EditSteps(
-        EditReader(model, date.today), EditRules(date.today), now=lambda: datetime.now(UTC)
+        reader=EditReader(model, date.today),
+        rules=EditRules(date.today),
+        planner=planner,
+        wish_rules=WishRules(checker, estimator),
+        checker=checker,
+        now=lambda: datetime.now(UTC),
     )
     graph = TripGraph(
         reader=RequestReader(model, today=date.today),

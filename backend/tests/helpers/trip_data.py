@@ -15,6 +15,7 @@ from app.agent.request_reader import RequestReader
 from app.agent.state import TripState
 from app.agent.trip_graph import TripGraph
 from app.agent.trip_questions import TripQuestions
+from app.agent.wish_rules import WishRules
 from app.checks.cost_estimator import CostEstimator
 from app.checks.country_costs import COSTS
 from app.checks.known_places_check import KnownPlacesCheck
@@ -39,10 +40,12 @@ from tests.helpers.plan_data import GOA, START, make_place, make_weather
 
 JAIPUR = GOA.model_copy(update={"name": "Jaipur", "full_name": "Jaipur, India", "place_id": "j"})
 EMPTY_TOWN = GOA.model_copy(update={"name": "Empty", "full_name": "Empty, India", "place_id": "e"})
-# Three sights for each day, such as "1a", and two restaurants.
-PLACES = [make_place(f"{day}{letter}") for day in range(1, 15) for letter in "abc"] + [
-    make_place(name, kind="restaurant") for name in ("lunch", "dinner")
-]
+# Three museums for each day, such as "1a", two restaurants, and a sight without an entry fee.
+PLACES = (
+    [make_place(f"{day}{letter}") for day in range(1, 15) for letter in "abc"]
+    + [make_place(name, kind="restaurant") for name in ("lunch", "dinner")]
+    + [make_place("beach", kind="beach")]
+)
 NOW = datetime(2027, 1, 3, 12, tzinfo=UTC)
 BROKEN = "not JSON"  # the model fails after two answers like this
 CONFIRM = PlaceReply(new_destination=None)
@@ -75,9 +78,14 @@ def stop_ids(day: int, errors: int = 0) -> list[str]:
 
 
 def day(number: int, errors: int = 0) -> str:
+    return day_with(*stop_ids(number, errors))
+
+
+def day_with(*place_ids: str) -> str:
+    """One stop an hour, from 09:00."""
     stops = [
         {"place_id": id_, "start": f"{hour:02}:00", "end": f"{hour:02}:30", "reason": "Quiet"}
-        for hour, id_ in enumerate(stop_ids(number, errors), start=9)
+        for hour, id_ in enumerate(place_ids, start=9)
     ]
     return json.dumps({"stops": stops})
 
@@ -117,6 +125,7 @@ class TripWorld:
         drafts: list[str | Exception] | None = None,
         repairs: list[str | Exception] | None = None,
         edits: list[str | Exception] | None = None,
+        new_days: list[str | Exception] | None = None,
         places_fail: bool = False,
         weather_fails: bool = False,
     ) -> None:
@@ -126,6 +135,7 @@ class TripWorld:
                 "DayDraft": drafts or [day(1), day(2)],
                 "DayRepair": repairs or [BROKEN],
                 "EditRequest": edits or [BROKEN],
+                "DayEdit": new_days or [BROKEN],
             }
         )
         self.places = PlacesForTest(places_fail)
@@ -146,7 +156,12 @@ class TripWorld:
             checker=checker,
             repairer=PlanRepairer(planner, checker, estimator),
             edit_steps=EditSteps(
-                EditReader(model, lambda: START), EditRules(lambda: START), now=lambda: NOW
+                reader=EditReader(model, lambda: START),
+                rules=EditRules(lambda: START),
+                planner=planner,
+                wish_rules=WishRules(checker, estimator),
+                checker=checker,
+                now=lambda: NOW,
             ),
             now=lambda: NOW,
         )

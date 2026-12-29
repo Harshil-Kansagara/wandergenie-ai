@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 
 from app.enums.diet import Diet
 from app.enums.edit_kind import EditKind
+from app.models.plan_version import PlanVersion
 
 
 # The docstring is sent to the model as part of the JSON schema.
@@ -37,3 +38,12 @@ class Edit(BaseModel):
     words: str
     # None until the model has read the words.
     request: EditRequest | None = None
+
+    # The copy that is changed. None until the change is prepared.
+    plan: PlanVersion | None = None
+    # Chosen once, and never changed by this edit.
+    locked_days: set[int] = Field(default_factory=set)
+    days_to_plan: list[int] = Field(default_factory=list)
+    # Why the last answer for the first of these days was not good enough.
+    last_problem: str | None = None
+    repairs: int = 0

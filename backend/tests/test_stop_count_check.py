@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import date
 
 import pytest
@@ -167,3 +168,21 @@ def test_restaurants_that_state_no_do_not_make_a_short_day_an_error() -> None:
     day = stops("sight1", "sight2", "food1")
     problems = check(day, places=[*SIGHTS[:2], *RESTAURANTS[:1], grill], diet={Diet.VEGAN})
     assert [problem.severity for problem in problems] == ["warning", "warning"]
+
+
+def test_unwanted_places_are_not_asked_for() -> None:
+    """The planner does not offer them, so it could never repair such an error."""
+    day = stops("sight1", "sight2", "food1")
+    context = make_context(day, places=SIGHTS[:3] + RESTAURANTS[:2])
+    assert len(StopCountCheck().find_problems(context)) == 2
+    unwanted = replace(context, unwanted={"sight3", "food2"})
+    problems = StopCountCheck().find_problems(unwanted)
+    assert [problem.severity for problem in problems] == ["warning", "warning"]
+
+
+def test_unwanted_place_still_counts_on_a_day_that_has_it() -> None:
+    """The user may not want it on another day, and this day is locked."""
+    day = stops("sight1", "sight2", "sight3", "food1", "food2")
+    context = make_context(day, places=SIGHTS[:3] + RESTAURANTS[:2])
+    unwanted = replace(context, unwanted={"sight3", "food2"})
+    assert StopCountCheck().find_problems(unwanted) == []

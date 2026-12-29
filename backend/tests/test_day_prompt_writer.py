@@ -7,6 +7,7 @@ from app.checks.cost_estimator import CostEstimator
 from app.checks.country_costs import COSTS
 from app.enums.diet import Diet
 from app.enums.pace import Pace
+from app.models.edit import EditRequest
 from app.models.place import Place
 from app.models.plan import Problem
 from tests.helpers.plan_data import make_context, make_place, make_stop, make_weather
@@ -157,6 +158,36 @@ def test_stop_that_is_not_on_offer_has_no_number() -> None:
     _, message = WRITER.write_repair(1, [CAFE], [problem()], context)
     assert "- Aguada Fort (not in the list) from 10:00 to 11:00" in message.text
     assert "- Unknown place (not in the list) from 10:00 to 11:00" in message.text
+
+
+def write_edit(last_problem: str | None = None, **wish: Any) -> tuple[str, str]:
+    places = [CAFE, *SIGHTS, *FOODS]
+    context = make_context([make_stop("node/1"), make_stop("node/2")], places=[FORT, *places])
+    request = EditRequest(kind="days", days=[1], **wish)
+    instructions, message = WRITER.write_edit(1, places, request, last_problem, context)
+    return instructions.text, message.text
+
+
+def test_edit_shows_the_day_and_the_wish() -> None:
+    instructions, message = write_edit(
+        wish="something\nromantic", more_of=["beaches"], avoid_stops=[1]
+    )
+    assert instructions.startswith(draft([*SIGHTS, *FOODS])[0])
+    assert "wish is the most important" in instructions
+    assert "- Aguada Fort (not in the list) from 10:00 to 11:00" in message
+    assert (
+        "The user wants: something romantic; more beaches than now; "
+        "other places instead of the stops that are not in the list"
+    ) in message
+    assert "did not work" not in message
+    assert "free entry" not in message
+
+
+def test_second_try_says_what_was_wrong() -> None:
+    _, message = write_edit(last_problem="The new day costs\n₹900.", cheaper=True)
+    assert message.endswith("Your last answer did not work: The new day costs ₹900.")
+    assert "The user wants: lower entry fees and shorter distances than now" in message
+    assert "free entry" in message
 
 
 @pytest.mark.parametrize(("stops", "expected"), [(1, 5), (6, 6)])

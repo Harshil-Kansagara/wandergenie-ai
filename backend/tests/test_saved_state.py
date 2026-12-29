@@ -17,7 +17,7 @@ from app.storage.trip_store import InMemoryTripStore
 from tests.helpers.agent_data import make_state
 from tests.helpers.plan_data import START
 from tests.helpers.saved_trips import load_old_trip, make_full_state
-from tests.helpers.trip_data import CONFIRM, TripWorld, planned, stop_ids
+from tests.helpers.trip_data import CONFIRM, TripWorld, day, edit, planned, stop_ids
 
 
 def test_finished_trip_of_the_first_version_can_be_read() -> None:
@@ -43,6 +43,23 @@ def test_waiting_trip_of_the_first_version_can_be_continued() -> None:
         trip = await agent.read("old")
         assert planned(trip.state) == [stop_ids(1), stop_ids(2)]
         assert trip.new_fields == {}  # they are saved now
+
+    asyncio.run(run())
+
+
+def test_finished_trip_of_the_first_version_can_be_edited() -> None:
+    async def run() -> None:
+        saver = InMemorySaver(serde=make_serializer())
+        await load_old_trip("finished", saver, "old")
+        world = TripWorld(
+            edits=[edit("days", days=[2], wish="other museums")],
+            new_days=[day(9)],
+        )
+        agent = TripAgent(world.graph, saver, InMemoryTripStore())
+        before = (await agent.read("old")).state
+        assert [step.node async for step in agent.edit("old", "other museums")][-1] == "finish_edit"
+        assert planned((await agent.read("old")).state) == [stop_ids(1), stop_ids(9)]
+        assert (await agent.undo("old")).state["days"] == before["days"]
 
     asyncio.run(run())
 

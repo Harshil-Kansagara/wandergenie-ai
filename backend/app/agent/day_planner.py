@@ -8,8 +8,9 @@ from app.agent.short_ids import read_short_id
 from app.checks.plan_context import PlanContext
 from app.llm.structured_model import StructuredModel
 from app.models.call_record import CallRecord
+from app.models.edit import EditRequest
 from app.models.place import Place
-from app.models.plan import DayDraft, DayPlan, DayRepair, Problem, Stop
+from app.models.plan import DayDraft, DayEdit, DayPlan, DayRepair, Problem, Stop
 
 logger = logging.getLogger(__name__)
 
@@ -23,7 +24,7 @@ class PlannedDay:
 
 
 class DayPlanner:
-    """Lets the model draft or repair one day. Code decides the date and the places on offer."""
+    """Lets the model draft, repair or change one day. Code decides the date and the offer."""
 
     def __init__(
         self, model: StructuredModel, picker: PlacePicker, writer: DayPromptWriter
@@ -71,6 +72,27 @@ class DayPlanner:
         needed = min(self._count_real(old, context), len(places))
         is_enough = self._count_real(new, context) >= needed
         return PlannedDay(new if is_enough else old, calls=[result.record])
+
+    async def edit(
+        self, day_number: int, wish: EditRequest, last_problem: str | None, context: PlanContext
+    ) -> PlannedDay:
+        """Plan a day again as the user wants. The caller decides if the new day is good enough.
+
+        last_problem: why the last answer was not. Raises ModelCallError if there is no usable
+        answer.
+        """
+        places = self._picker.pick(
+            day_number, context, free_first=wish.cheaper, more_of=wish.more_of
+        )
+        if not places:
+            return PlannedDay(context.days[day_number - 1], calls=[])
+
+        messages = self._writer.write_edit(day_number, places, wish, last_problem, context)
+        result = await self._model.ask(messages, DayEdit)
+        stops = self._read_stops(result.value, places)
+        day = self._make_day(day_number, stops, context)
+        self._log("edit", day_number, places, result.value, day)
+        return PlannedDay(day, calls=[result.record])
 
     def _read_stops(self, answer: DayDraft, places: list[Place]) -> list[Stop]:
         """Put the real IDs back. places: the list the model has seen."""

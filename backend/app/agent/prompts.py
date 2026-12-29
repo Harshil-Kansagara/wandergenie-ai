@@ -80,7 +80,8 @@ name none.
 - wish: what the user wants on those days, in a few words.
 - cheaper: true only if they want to spend less on those days.
 - avoid_stops: the numbers of the stops they do not want, from the plan.
-- more_of: kinds of places they want more of, such as "museums".
+- more_of: every kind of place they want more of, such as "temples" for "more temples on day 2". \
+Fill it in even if wish says the same.
 - budget_inr: the new total in rupees. Use null if they say only how much more or less.
 - diet: every choice that applies after the change, also the ones that stay. Use an empty list if \
 none is left, and null if they do not mention any of the choices.

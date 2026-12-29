@@ -13,10 +13,10 @@ def make_restaurant(options: dict[Diet, bool], kind: str = "restaurant") -> Plac
     return make_place("node/1", name="Spice Garden", kind=kind, diet_options=options)
 
 
-def check(place: Place, diet: set[Diet] | None, other_diet: str | None = None) -> list[Problem]:
+def check(place: Place, diet: set[Diet] | None, *other_diet: str) -> list[Problem]:
     """Check a trip that visits this place on day 2."""
     context = make_context(
-        [], [make_stop(place.id)], places=[place], diet=diet, other_diet=other_diet
+        [], [make_stop(place.id)], places=[place], diet=diet, other_diet=list(other_diet)
     )
     return DietCheck().find_problems(context)
 
@@ -85,12 +85,12 @@ def test_unknown_group_diet_is_one_warning_for_the_trip() -> None:
 
 @pytest.mark.parametrize("diet", [None, set()])
 def test_other_diet_is_one_warning_for_the_trip(diet: set[Diet] | None) -> None:
-    [problem] = check(make_restaurant({}), diet, "nut allergy")
+    [problem] = check(make_restaurant({}), diet, "nut allergy", "Jain")
     assert problem.severity == "warning"
     assert problem.check == "diet"
     assert problem.day is None
     assert problem.place_ids == []
-    assert "nut allergy" in problem.message
+    assert "nut allergy, Jain" in problem.message
 
 
 def test_other_diet_does_not_hide_the_known_diets() -> None:

@@ -20,5 +20,5 @@ def test_title(destination: str | None, days: int | None, expected: str) -> None
 
 
 def test_title_has_no_private_details() -> None:
-    request = TripRequest(destination="Goa", days=2, diet={Diet.VEGAN}, other_diet="nut allergy")
+    request = TripRequest(destination="Goa", days=2, diet={Diet.VEGAN}, other_diet=["nut allergy"])
     assert write_title(request) == "2 days in Goa"

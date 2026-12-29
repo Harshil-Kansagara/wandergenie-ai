@@ -1,8 +1,10 @@
 import logging
 from dataclasses import dataclass, field
 
+from app.agent.food_needs import change_needs, explain_change
 from app.agent.meal_reason import explain_meal
 from app.agent.plan_versions import read_version
+from app.agent.prompts import write_date
 from app.agent.state import TripState
 from app.enums.edit_kind import EditKind
 from app.models.daily_weather import DailyWeather
@@ -62,8 +64,8 @@ class PlanChanger:
     ) -> ChangedPlan:
         """Also write the reasons of all meals again, because they say what suits the group."""
         old = plan.request
-        request = old.model_copy(update={"diet": edit.diet, "other_diet": edit.other_diet})
-        places, notes = state["places"], []
+        request = change_needs(old, edit)
+        places, notes = state["places"], explain_change(old, request)
         # The first search did not look for restaurants with the new diet.
         if (request.diet or set()) - (old.diet or set()):
             try:
@@ -71,9 +73,9 @@ class PlanChanger:
                 # The old ones stay as they are, because the plan uses them.
                 places = {place.id: place for place in found} | places
             except TravelDataError:
-                notes = [
+                notes.append(
                     "We could not search for more restaurants, so we used the ones we had found."
-                ]
+                )
 
         days = [
             day.model_copy(
@@ -100,7 +102,12 @@ class PlanChanger:
             update={"days": edit.total_days, "start_date": old.date_of(kept[0])}
         )
         days = [plan.days[number - 1] for number in kept]
-        return ChangedPlan(await self._move(plan, request, days, state))
+        notes = []
+        if removed := kept[0] - 1:
+            first = "first day" if removed == 1 else f"first {removed} days"
+            start = write_date(request.start_date)
+            notes = [f"Without its {first}, the trip now starts on {start}."]
+        return ChangedPlan(await self._move(plan, request, days, state), notes=notes)
 
     async def _move(
         self, plan: PlanVersion, request: TripRequest, days: list[DayPlan], state: TripState

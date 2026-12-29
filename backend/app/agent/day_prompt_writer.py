@@ -3,6 +3,7 @@ import math
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 
 from app.agent.clean_text import clean_text
+from app.agent.food_needs import list_needs
 from app.agent.prompts import DRAFT, EDIT_DAY, REPAIR, write_date
 from app.agent.short_ids import write_short_ids
 from app.checks.cost_estimator import CostEstimator
@@ -100,14 +101,11 @@ class DayPromptWriter:
         self, day_number: int, places: list[Place], context: PlanContext, show_free: bool
     ) -> str:
         request = context.request
-        diets = sorted(diet.replace("_", " ") for diet in request.diet or ())
-        if request.other_diet:
-            diets.append(clean_text(request.other_diet))
         travellers = f"{request.travellers} travellers" if request.travellers else "size unknown"
         lines = [
             f"Day {day_number} of {request.days}: {write_date(request.date_of(day_number))}.",
             f"Weather: {self._write_weather(day_number, context)}.",
-            f"Group: {travellers}. Diet: {', '.join(diets) or 'not stated'}. "
+            f"Group: {travellers}. Diet: {', '.join(list_needs(request)) or 'not stated'}. "
             f"Interests: {', '.join(request.interests) or 'not stated'}. Pace: {request.pace}.",
             "",
             "place_id | name | kind | position | opening hours | notes",

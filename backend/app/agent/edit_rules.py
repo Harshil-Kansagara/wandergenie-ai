@@ -1,6 +1,7 @@
 from collections.abc import Callable
 from datetime import date, timedelta
 
+from app.agent.food_needs import change_needs, write_needs
 from app.agent.prompts import write_date
 from app.agent.stop_numbers import number_stops
 from app.enums.edit_kind import EditKind
@@ -30,11 +31,6 @@ class EditRules:
         match edit.kind:
             case EditKind.DAYS if not edit.days:
                 changes["days"] = self._find_days(edit.avoid_stops, days)
-            case EditKind.DIET:
-                # A need the user did not mention stays, because a forgotten allergy is dangerous.
-                other = trip.other_diet if edit.other_diet is None else edit.other_diet.strip()
-                changes["other_diet"] = other or None
-                changes["diet"] = trip.diet if edit.diet is None else edit.diet
             case EditKind.START_DATE if edit.start_date is None and edit.change_by:
                 changes["start_date"] = trip.start_date + timedelta(days=edit.change_by)
             case EditKind.LENGTH:
@@ -49,9 +45,7 @@ class EditRules:
             case EditKind.BUDGET:
                 return self._check_budget(edit.budget_inr, trip)
             case EditKind.DIET:
-                if (edit.diet, edit.other_diet) == (trip.diet, trip.other_diet):
-                    return "Your food needs are already like that. Please say what is different."
-                return None
+                return self._check_needs(edit, trip)
             case EditKind.START_DATE:
                 return self._check_start(edit.start_date, trip)
             case EditKind.LENGTH:
@@ -110,6 +104,13 @@ class EditRules:
             return "Please tell me the new total budget in rupees, such as 20000."
         if budget == trip.budget_inr:
             return f"The budget is already ₹{budget:,}."
+        return None
+
+    def _check_needs(self, edit: EditRequest, trip: TripRequest) -> str | None:
+        if any(not 1 <= number <= len(trip.other_diet) for number in edit.remove_other_diet):
+            return f"We do not know that food need. Your needs are: {write_needs(trip)}."
+        if change_needs(trip, edit) == trip:
+            return "Your food needs are already like that. Please say what is different."
         return None
 
     def _check_start(self, start: date | None, trip: TripRequest) -> str | None:

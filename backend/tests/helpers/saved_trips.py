@@ -57,7 +57,7 @@ def make_full_state() -> TripState:
         failure=make_failure(retry_at=NOW),
         edit=Edit(
             words="vegan now",
-            request=EditRequest(kind=EditKind.DIET, diet={Diet.VEGAN}, start_date=START),
+            request=EditRequest(kind=EditKind.DIET, add_diet={Diet.VEGAN}, start_date=START),
             plan=VERSION,
             locked_days={1},
             days_to_plan=[2],
@@ -85,7 +85,7 @@ def assert_same_state(loaded: TripState, state: TripState) -> None:
     assert loaded["failure"].retry_at.tzinfo is not None
     assert type(loaded["edit"].request) is EditRequest
     assert type(loaded["edit"].request.kind) is EditKind
-    assert [type(diet) for diet in loaded["edit"].request.diet] == [Diet]
+    assert [type(diet) for diet in loaded["edit"].request.add_diet] == [Diet]
     assert type(loaded["edit"].plan) is type(loaded["previous"]) is PlanVersion
     assert type(loaded["previous"].days[0].stops[0].start) is time
 

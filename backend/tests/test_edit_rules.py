@@ -16,7 +16,7 @@ TRIP = TripRequest(
     days=3,
     budget_inr=5000,
     diet={Diet.VEGETARIAN},
-    other_diet="nut allergy",
+    other_diet=["nut allergy"],
 )
 # The numbers of the stops are 1 to 4. The cafe is on two days.
 DAYS = [
@@ -82,20 +82,6 @@ def test_new_length(values: dict[str, Any], total: int | None, removed: list[int
     assert (edit.total_days, edit.days) == (total, removed)
 
 
-@pytest.mark.parametrize(
-    ("values", "diet", "other"),
-    [
-        ({"diet": {Diet.VEGAN}}, {Diet.VEGAN}, "nut allergy"),  # an allergy is never forgotten
-        ({"other_diet": "Jain"}, {Diet.VEGETARIAN}, "Jain"),
-        ({"other_diet": " "}, {Diet.VEGETARIAN}, None),  # empty means that it is gone
-        ({"diet": set(), "other_diet": ""}, set(), None),
-    ],
-)
-def test_new_food_needs(values: dict[str, Any], diet: set[Diet], other: str | None) -> None:
-    edit = complete("diet", **values)
-    assert (edit.diet, edit.other_diet) == (diet, other)
-
-
 # What is possible
 
 
@@ -107,7 +93,8 @@ def test_new_food_needs(values: dict[str, Any], diet: set[Diet], other: str | No
         ("days", {"avoid_stops": [3]}),
         ("days", {"days": [3], "more_of": ["museums"]}),
         ("budget", {"budget_inr": 3000}),
-        ("diet", {"diet": {Diet.VEGAN}}),
+        ("diet", {"add_diet": {Diet.VEGAN}}),
+        ("diet", {"remove_other_diet": [1]}),
         ("start_date", {"change_by": 1}),
         ("start_date", {"start_date": START}),  # today
         ("length", {"total_days": 14}),
@@ -133,7 +120,9 @@ def test_possible_change_has_no_problem(kind: str, values: dict[str, Any]) -> No
         ("budget", {"budget_inr": -5}, "new total budget"),
         ("budget", {"budget_inr": 5000}, "already ₹5,000"),
         ("diet", {}, "already like that"),
-        ("diet", {"diet": {Diet.VEGETARIAN}}, "already like that"),
+        ("diet", {"add_diet": {Diet.VEGETARIAN}}, "already like that"),
+        ("diet", {"add_other_diet": ["Nut allergy"]}, "already like that"),
+        ("diet", {"remove_other_diet": [2]}, "Your needs are: vegetarian, nut allergy."),
         ("start_date", {}, "such as Monday 11 January 2027"),
         ("start_date", {"change_by": 0}, "such as"),
         ("start_date", {"change_by": -10}, "is in the past"),

@@ -34,6 +34,8 @@ class RequestReader:
         # Only what the model filled in. Without this, a pace the user did not mention again would
         # go back to normal.
         changes = {name: getattr(new, name) for name in new.model_fields_set}
-        if not new.interests:  # an empty list says nothing, but an empty diet does
-            changes.pop("interests", None)
+        # An empty list says nothing here, but an empty diet does.
+        for name in ("interests", "other_diet"):
+            if not getattr(new, name):
+                changes.pop(name, None)
         return earlier.model_copy(update=changes)

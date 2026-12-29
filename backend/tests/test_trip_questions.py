@@ -93,7 +93,7 @@ def test_required_detail_is_asked_for_again_without_the_optional_ones() -> None:
     assert "travellers" not in question
 
 
-@pytest.mark.parametrize("food", [{"diet": set()}, {"diet": None, "other_diet": "Jain"}])
+@pytest.mark.parametrize("food", [{"diet": set()}, {"diet": None, "other_diet": ["Jain"]}])
 def test_known_food_needs_are_not_asked_for(food: dict[str, Any]) -> None:
     assert ask(**food) is None
 
@@ -113,7 +113,17 @@ def test_only_optional_details_can_be_skipped(changes: dict[str, Any], expected:
 @pytest.mark.parametrize(("days", "expected"), [(1, "1 day from"), (3, "3 days from")])
 def test_confirmation_shows_the_place_the_days_and_the_weekday(days: int, expected: str) -> None:
     text = QUESTIONS.write_confirmation(TripRequest(**(COMPLETE | {"days": days})), GOA)
-    assert text == f"Goa, India, {expected} Sunday 10 January 2027. Is this right?"
+    assert (
+        text
+        == f"Goa, India, {expected} Sunday 10 January 2027. Food needs: vegetarian. Is this right?"
+    )
+
+
+def test_confirmation_shows_every_food_need() -> None:
+    """The user can still correct them, before any planning is paid for."""
+    food = {"diet": {Diet.VEGAN}, "other_diet": ["nut allergy", "Jain"]}
+    text = QUESTIONS.write_confirmation(TripRequest(**(COMPLETE | food)), GOA)
+    assert "Food needs: vegan, nut allergy, Jain." in text
 
 
 def test_confirmation_explains_a_name_the_user_did_not_type() -> None:
@@ -134,7 +144,9 @@ def test_confirmation_warns_when_food_alone_is_over_the_budget() -> None:
     warning, question = text.split("\n\n")
     assert "Food alone costs about ₹3,600" in warning
     assert "your budget of ₹3,599" in warning
-    assert question == "Goa, India, 3 days from Sunday 10 January 2027. Is this right?"
+    assert question == (
+        "Goa, India, 3 days from Sunday 10 January 2027. Food needs: vegetarian. Is this right?"
+    )
 
 
 @pytest.mark.parametrize(
@@ -148,4 +160,4 @@ def test_confirmation_has_no_warning_if_food_fits_or_is_unknown(changes: dict[st
 def test_confirmation_has_no_warning_without_prices_for_the_country() -> None:
     lisbon = GOA.model_copy(update={"country": "Portugal"})
     text = QUESTIONS.write_confirmation(TripRequest(**(COMPLETE | {"budget_inr": 1})), lisbon)
-    assert "Food" not in text
+    assert "Food alone" not in text

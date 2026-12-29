@@ -44,13 +44,15 @@ def test_answer_becomes_an_edit() -> None:
 
 def test_model_sees_the_trip_as_it_is_now() -> None:
     diet = {Diet.VEGETARIAN, Diet.GLUTEN_FREE}
-    _, [instructions, _] = read(edit("none"), diet=diet, other_diet="Jain", budget_inr=5000)
+    _, [instructions, _] = read(
+        edit("none"), diet=diet, other_diet=["nut allergy", "Jain"], budget_inr=5000
+    )
     for text in (
         "Today is Monday 4 January 2027",
         "weekend starts on Saturday 9 January 2027",
         "The trip has 2 days and starts on Monday 4 January 2027",
         "The budget is 5000 rupees",
-        "Diet: gluten free, vegetarian. Other food needs: Jain.",
+        "Diet: gluten free, vegetarian. Other food needs: 1 nut allergy, 2 Jain.",
     ):
         assert text in instructions
 

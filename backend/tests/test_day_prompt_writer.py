@@ -47,12 +47,12 @@ def test_group_is_described() -> None:
         [FORT],
         travellers=2,
         diet={Diet.VEGAN, Diet.GLUTEN_FREE},
-        other_diet="nut allergy",
+        other_diet=["nut allergy", "Jain"],
         interests=["beaches", "history"],
         pace=Pace.RELAXED,
     )
     assert "2 travellers" in message
-    assert "gluten free, vegan, nut allergy" in message
+    assert "gluten free, vegan, nut allergy, Jain" in message
     assert "beaches, history" in message
     assert "relaxed" in message
 

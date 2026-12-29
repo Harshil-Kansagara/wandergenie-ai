@@ -52,7 +52,7 @@ CASES = [
         "the new diet does not suit day 2",
         lambda: TripWorld(
             drafts=[day(1), day_with("2a", "2b", "2c", "lunch", "grill")],
-            edits=[edit("diet", diet=["vegan"])],
+            edits=[edit("diet", add_diet=["vegan"])],
             repairs=[day_with("2a", "2b", "2c", "lunch", "green")],
         ),
     ),

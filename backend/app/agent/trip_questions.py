@@ -1,6 +1,7 @@
 from collections.abc import Callable
 from datetime import date, timedelta
 
+from app.agent.food_needs import write_needs
 from app.agent.prompts import write_date
 from app.checks.cost_estimator import CostEstimator
 from app.models.location import Location
@@ -34,7 +35,7 @@ class TripQuestions:
         return not self._required(request, already_asked=True)
 
     def write_confirmation(self, request: TripRequest, location: Location) -> str:
-        """Ask if this is the right place and date, before any planning is paid for.
+        """Ask if the place, the date and the food needs are right, before any planning is paid for.
 
         Starts with a warning if the budget can never be enough.
         """
@@ -46,7 +47,10 @@ class TripQuestions:
             place = f'We found "{typed}" as {location.full_name}. {days}'
         else:
             place = f"{location.full_name}, {days}"
-        return f"{self._warn_about_budget(request, location)}{place} from {start}. Is this right?"
+        return (
+            f"{self._warn_about_budget(request, location)}{place} from {start}. "
+            f"Food needs: {write_needs(request)}. Is this right?"
+        )
 
     def _warn_about_budget(self, request: TripRequest, location: Location) -> str:
         """Return an empty text if food fits the budget, or if we cannot know."""

@@ -39,6 +39,7 @@ class EditReader:
 
     def _write_instructions(self, request: TripRequest) -> str:
         needs = [diet.replace("_", " ") for diet in sorted(request.diet or ())]
+        others = [f"{n} {clean_text(need)}" for n, need in enumerate(request.other_diet, start=1)]
         budget = "not stated" if request.budget_inr is None else f"{request.budget_inr} rupees"
         return READ_EDIT.format(
             **write_calendar(self._today()),
@@ -46,7 +47,7 @@ class EditReader:
             start=write_date(request.date_of(1)),
             budget=budget,
             diet=", ".join(needs) or "none",
-            other_diet=clean_text(request.other_diet or "") or "none",
+            other_diet=", ".join(others) or "none",
         )
 
     def _write_plan(self, days: list[DayPlan], places: dict[str, Place]) -> str:

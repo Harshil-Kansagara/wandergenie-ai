@@ -1,3 +1,4 @@
+from app.agent.clean_text import clean_text
 from app.models.place import Place
 from app.models.plan import Stop
 from app.models.trip import TripRequest
@@ -24,8 +25,7 @@ def write_meal_reason(place: Place, request: TripRequest) -> str:
         (diet.replace("_", " "), answers[place.diet_options.get(diet)])
         for diet in sorted(request.diet or ())
     ]
-    if request.other_diet:
-        needs.append((" ".join(request.other_diet.split()), UNKNOWN))
+    needs += [(clean_text(need), UNKNOWN) for need in request.other_diet]
     if not needs:
         return "A place to eat."
     # Not capitalize(), because it would turn "no MSG" into "No msg".

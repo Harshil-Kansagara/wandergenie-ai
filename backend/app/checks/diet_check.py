@@ -23,7 +23,7 @@ class DietCheck(PlanCheck):
                     day=None,
                     check=self.name,
                     message=(
-                        f"We could not check the restaurants for: {other_diet}. "
+                        f"We could not check the restaurants for: {', '.join(other_diet)}. "
                         "Ask each one before you go."
                     ),
                     severity="warning",

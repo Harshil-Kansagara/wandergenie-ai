@@ -22,9 +22,12 @@ class EditRequest(BaseModel):
     more_of: list[str] = Field(default_factory=list)
 
     budget_inr: int | None = None
-    diet: set[Diet] | None = None
-    # An empty text means that the need is gone. None means that the user did not mention it.
-    other_diet: str | None = None
+    # Only what changes. Code keeps all other needs of the trip.
+    add_diet: set[Diet] = Field(default_factory=set)
+    remove_diet: set[Diet] = Field(default_factory=set)
+    add_other_diet: list[str] = Field(default_factory=list)
+    # The numbers of the needs in the prompt.
+    remove_other_diet: list[int] = Field(default_factory=list)
 
     start_date: date | None = None
     total_days: int | None = None

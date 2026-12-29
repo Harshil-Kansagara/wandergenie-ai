@@ -65,7 +65,8 @@ def test_complete_request_goes_straight_to_the_confirmation() -> None:
     trip = Trip()
     state = trip.start()
     assert trip.question == Question(
-        kind="place", text="Goa, India, 2 days from Monday 4 January 2027. Is this right?"
+        kind="place",
+        text="Goa, India, 2 days from Monday 4 January 2027. Food needs: none. Is this right?",
     )
     assert (state["location"], state["request"].days) == (GOA, 2)
     assert call_types(state) == ["TripRequest"]
@@ -188,7 +189,9 @@ def test_anything_can_be_corrected_at_the_confirmation(found: bool) -> None:
 
     state = trip.reply(DetailsReply(text="Jaipur, 3 days from Wednesday"))
     assert trip.question == Question(
-        kind="place", text="Jaipur, India, 3 days from Wednesday 6 January 2027. Is this right?"
+        kind="place",
+        text="Jaipur, India, 3 days from Wednesday 6 January 2027. Food needs: none. "
+        "Is this right?",
     )
     assert (state["location"], state["days"]) == (JAIPUR, [])
     words = [(type(message), message.text) for message in state["conversation"]]

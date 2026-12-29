@@ -22,8 +22,8 @@ A date without a year is the next one to come. Do not change a date in the past.
 - days: 1 to 14. A weekend is 2. Use null for more than 14.
 - budget_inr: rupees for the whole group. Use null for another currency.
 - diet: an empty list only if the user says there are no restrictions.
-- other_diet: any food need that is not a choice in diet, in a few words, such as "Jain" or \
-"nut allergy".
+- other_diet: every food need that is not a choice in diet, each as its own item, such as "Jain" \
+or "nut allergy".
 - interests: short words, such as "beaches"."""
 
 DRAFT = """\
@@ -84,10 +84,10 @@ name none.
 - more_of: every kind of place they want more of, such as "temples" for "more temples on day 2". \
 Fill it in even if wish says the same.
 - budget_inr: the new total in rupees. Use null if they say only how much more or less.
-- diet: every choice that applies after the change, also the ones that stay. Use an empty list if \
-none is left, and null if they do not mention any of the choices.
-- other_diet: every other food need after the change, in a few words. Use "" if none is left, and \
-null if they do not mention any.
+- add_diet and add_other_diet: only the new food needs. add_other_diet is for every need that is \
+not a choice in add_diet, each as its own item, such as "Jain" or "nut allergy".
+- remove_diet and remove_other_diet: only the needs that they say no longer apply. \
+remove_other_diet has the numbers of other food needs. A new need does not remove an old one.
 - start_date: only if they say the new date.
 - total_days: only if they say the new number of days.
 - change_by: only for a difference in days, such as 1 for "a day later" or "one more day", and -2 \

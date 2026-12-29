@@ -122,7 +122,7 @@ def test_repair_says_if_the_new_day_was_kept(
 def test_logs_contain_nothing_the_user_or_the_model_wrote(logs: pytest.LogCaptureFixture) -> None:
     plan(
         TripWorld(
-            understand=[understood(other_diet="Jain", interests=["old forts"])],
+            understand=[understood(other_diet=["Jain"], interests=["old forts"])],
             drafts=[day(1, errors=1), day(2)],
             repairs=[day(1)],
         )
@@ -148,7 +148,7 @@ def test_logs_never_contain_the_words_or_food_needs_of_an_edit(
     logs: pytest.LogCaptureFixture,
 ) -> None:
     refused = edit("destination", wish="Secret Beach")
-    diet = edit("diet", diet=["halal"], other_diet="peanut allergy")
+    diet = edit("diet", add_diet=["halal"], add_other_diet=["peanut allergy"])
     world = TripWorld(edits=[refused, "peanut, not JSON", BROKEN, diet])
     plan(world, "my private change", "again", "my private change")
     text = "\n".join(LocalFormatter().format(r) for r in logs.records)  # of every library too

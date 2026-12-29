@@ -27,7 +27,7 @@ from tests.helpers.trip_runs import change, find, finish, make_agent, nodes, rea
 
 # Food is ₹2,400 for 2 days, and the museums of each day are ₹300. An error is more than 20% over.
 LOW_BUDGET = edit("budget", budget_inr=2450)
-VEGAN = edit("diet", diet=["vegan"])
+VEGAN = edit("diet", add_diet=["vegan"])
 WITH_BEACH = ["beach", "2a", "2b", "lunch", "dinner"]
 WITH_GRILL = ["2a", "2b", "2c", "lunch", "grill"]
 
@@ -128,18 +128,50 @@ def test_failed_search_for_the_new_diet_is_explained() -> None:
     after = read(agent, trip_id).state
     assert after["request"].diet == {Diet.VEGAN}
     assert after["places"] == before["places"]
-    assert "could not search for more restaurants" in after["edit_notes"][0]
+    assert "could not search for more restaurants" in after["edit_notes"][-1]
 
 
-@pytest.mark.parametrize("values", [{"other_diet": "nut allergy"}, {"diet": [], "other_diet": ""}])
-def test_no_new_search_without_a_new_diet(values: dict[str, Any]) -> None:
+@pytest.mark.parametrize(
+    ("values", "left"),
+    [
+        ({"add_other_diet": ["nut allergy"]}, ["Jain", "nut allergy"]),
+        ({"remove_diet": ["vegan"], "remove_other_diet": [1]}, []),
+    ],
+)
+def test_no_new_search_without_a_new_diet(values: dict[str, Any], left: list[str]) -> None:
     """The map does not know other food needs, and fewer needs do not make a restaurant worse."""
     world = TripWorld(
-        understand=[understood(diet=["vegan"], other_diet="Jain")], edits=[edit("diet", **values)]
+        understand=[understood(diet=["vegan"], other_diet=["Jain"])],
+        edits=[edit("diet", **values)],
     )
     _, after, _ = run(world)
     assert len(world.places.diets) == 1
-    assert after.state["request"].other_diet == (values["other_diet"] or None)
+    assert after.state["request"].other_diet == left
+
+
+def test_allergy_stays_when_the_model_only_returns_the_new_need() -> None:
+    """The user had a nut allergy, and says: "we are Jain too"."""
+    world = TripWorld(
+        understand=[understood(other_diet=["nut allergy"])],
+        edits=[edit("diet", add_other_diet=["Jain"])],
+    )
+    _, after, _ = run(world)
+    assert after.state["request"].other_diet == ["nut allergy", "Jain"]
+    assert after.state["edit_notes"] == ["Food needs that apply now: nut allergy, Jain."]
+    [warning] = [p.message for p in after.state["problems"] if p.check == "diet"]
+    assert "nut allergy, Jain" in warning
+
+
+def test_removed_need_is_named() -> None:
+    world = TripWorld(
+        understand=[understood(diet=["vegan"], other_diet=["nut allergy", "Jain"])],
+        edits=[edit("diet", remove_diet=["vegan"], remove_other_diet=[2])],
+    )
+    _, after, _ = run(world)
+    assert after.state["edit_notes"] == [
+        "Food needs that apply now: nut allergy.",
+        "Food needs that no longer apply: vegan, Jain.",
+    ]
 
 
 # Start date
@@ -182,22 +214,33 @@ def test_dates_change_also_without_a_forecast() -> None:
 
 
 @pytest.mark.parametrize(
-    ("values", "left", "first_date"),
+    ("values", "left", "first_date", "notes"),
     [
-        ({"total_days": 2}, [1, 2], date(2027, 1, 4)),
-        ({"days": [2]}, [1, 3], date(2027, 1, 4)),
-        ({"days": [1]}, [2, 3], date(2027, 1, 5)),  # the trip starts a day later
-        ({"days": [1, 2]}, [3], date(2027, 1, 6)),
+        ({"total_days": 2}, [1, 2], date(2027, 1, 4), []),
+        ({"days": [2]}, [1, 3], date(2027, 1, 4), []),
+        (
+            {"days": [1]},
+            [2, 3],
+            date(2027, 1, 5),
+            ["Without its first day, the trip now starts on Tuesday 5 January 2027."],
+        ),
+        (
+            {"days": [1, 2]},
+            [3],
+            date(2027, 1, 6),
+            ["Without its first 2 days, the trip now starts on Wednesday 6 January 2027."],
+        ),
     ],
 )
 def test_removed_days_need_no_model(
-    values: dict[str, Any], left: list[int], first_date: date
+    values: dict[str, Any], left: list[int], first_date: date, notes: list[str]
 ) -> None:
     world = make_world(edit("length", **values), days=3, rain=[DRY] * 3)
     before, after, _ = run(world)
     assert planned(after.state) == [stop_ids(number) for number in left]
     assert after.state["request"].days == len(left)
     assert dates(after.state["days"])[0] == first_date == after.state["request"].start_date
+    assert after.state["edit_notes"] == notes
     assert new_calls(before, after) == ["EditRequest"]
     assert world.weather.requests == 1  # these dates already have a forecast
 

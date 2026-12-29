@@ -108,6 +108,11 @@ def test_empty_interests_do_not_remove_the_earlier_ones() -> None:
     assert read(make_model(interests=[]), earlier=earlier).interests == ["beaches"]
 
 
+def test_empty_food_needs_do_not_remove_an_allergy() -> None:
+    earlier = TripRequest(other_diet=["nut allergy"])
+    assert read(make_model(other_diet=[]), earlier=earlier).other_diet == ["nut allergy"]
+
+
 def test_earlier_request_is_not_changed() -> None:
     earlier = TripRequest(days=3)
     read(make_model(days=5), earlier=earlier)

@@ -16,3 +16,7 @@ class CannotEditError(Exception):
 
 class CannotResumeError(Exception):
     """The trip did not stop halfway. The message may be shown to the user."""
+
+
+class TripBusyError(Exception):
+    """Another action is running for this trip. The message may be shown to the user."""

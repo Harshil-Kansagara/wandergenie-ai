@@ -1,13 +1,13 @@
 import pytest
-from fastapi.testclient import TestClient
 
 from app.core.application import WanderGenieApplication
 from app.core.config import Settings
+from tests.helpers.api import open_server
 
 
 def get_health(settings: Settings, monkeypatch: pytest.MonkeyPatch, database_up: bool):
     monkeypatch.setattr("app.api.health.is_database_up", lambda _url: database_up)
-    with TestClient(WanderGenieApplication(settings).build()) as client:
+    with open_server(WanderGenieApplication(settings).build()) as client:
         return client.get("/api/health")
 
 

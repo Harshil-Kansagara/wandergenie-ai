@@ -20,12 +20,14 @@ from tests.helpers.saved_trips import load_old_trip, make_full_state
 from tests.helpers.trip_data import CONFIRM, TripWorld, day, edit, planned, stop_ids
 from tests.helpers.trip_runs import send_reply, start_trip
 
+OLD_ID = "0b5c1a52-6f0e-4c39-9d0a-3f1f5a1d2c7e"
+
 
 def test_finished_trip_of_the_first_version_can_be_read() -> None:
     async def run() -> None:
         saver = InMemorySaver(serde=make_serializer())
-        await load_old_trip("finished", saver, "old")
-        trip = await TripAgent(TripWorld().graph, saver, InMemoryTripStore()).read("old")
+        await load_old_trip("finished", saver, OLD_ID)
+        trip = await TripAgent(TripWorld().graph, saver, InMemoryTripStore()).read(OLD_ID)
         assert planned(trip.state) == [stop_ids(1), stop_ids(2)]
         assert trip.state.keys() == make_state().keys()  # also the newer fields
         assert (trip.question, trip.is_unfinished) == (None, False)
@@ -36,12 +38,12 @@ def test_finished_trip_of_the_first_version_can_be_read() -> None:
 def test_waiting_trip_of_the_first_version_can_be_continued() -> None:
     async def run() -> None:
         saver = InMemorySaver(serde=make_serializer())
-        await load_old_trip("waiting", saver, "old")
+        await load_old_trip("waiting", saver, OLD_ID)
         agent = TripAgent(TripWorld().graph, saver, InMemoryTripStore())
-        assert (await agent.read("old")).question.kind == "place"
+        assert (await agent.read(OLD_ID)).question.kind == "place"
 
-        assert [step.node for step in await send_reply(agent, "old", CONFIRM)][-1] == "check"
-        trip = await agent.read("old")
+        assert [step.node for step in await send_reply(agent, OLD_ID, CONFIRM)][-1] == "check"
+        trip = await agent.read(OLD_ID)
         assert planned(trip.state) == [stop_ids(1), stop_ids(2)]
         assert trip.new_fields == {}  # they are saved now
 
@@ -51,17 +53,17 @@ def test_waiting_trip_of_the_first_version_can_be_continued() -> None:
 def test_finished_trip_of_the_first_version_can_be_edited() -> None:
     async def run() -> None:
         saver = InMemorySaver(serde=make_serializer())
-        await load_old_trip("finished", saver, "old")
+        await load_old_trip("finished", saver, OLD_ID)
         world = TripWorld(
             edits=[edit("days", days=[2], wish="other museums")],
             new_days=[day(9)],
         )
         agent = TripAgent(world.graph, saver, InMemoryTripStore())
-        before = (await agent.read("old")).state
-        steps = [step async for step in await agent.edit("old", "other museums")]
+        before = (await agent.read(OLD_ID)).state
+        steps = [step async for step in await agent.edit(OLD_ID, "other museums")]
         assert steps[-1].node == "finish_edit"
-        assert planned((await agent.read("old")).state) == [stop_ids(1), stop_ids(9)]
-        assert (await agent.undo("old")).state["days"] == before["days"]
+        assert planned((await agent.read(OLD_ID)).state) == [stop_ids(1), stop_ids(9)]
+        assert (await agent.undo(OLD_ID)).state["days"] == before["days"]
 
     asyncio.run(run())
 

@@ -13,6 +13,10 @@ class TripStore(ABC):
     """The list of trips. It has only what a list shows."""
 
     @abstractmethod
+    async def check(self) -> None:
+        """Raise DatabaseError if no trip can be saved now."""
+
+    @abstractmethod
     async def add(self, trip_id: str, title: str) -> None:
         """Add a new trip. It is unfinished."""
 
@@ -37,6 +41,9 @@ class PostgresTripStore(TripStore):
 
     def __init__(self, pool: AsyncConnectionPool) -> None:
         self._pool = pool
+
+    async def check(self) -> None:
+        await self._run("SELECT 1 FROM trips LIMIT 1")
 
     async def add(self, trip_id: str, title: str) -> None:
         await self._run(
@@ -79,6 +86,9 @@ class InMemoryTripStore(TripStore):
 
     def __init__(self) -> None:
         self._trips: dict[str, TripSummary] = {}
+
+    async def check(self) -> None:
+        """Memory always works."""
 
     async def add(self, trip_id: str, title: str) -> None:
         now = datetime.now(UTC)

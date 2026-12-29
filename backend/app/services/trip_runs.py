@@ -10,7 +10,7 @@ from app.agent.trip_agent import TripAgent, TripStep, create_trip_id
 from app.enums.trip_status import TripStatus
 from app.enums.usage_kind import UsageKind
 from app.models.conversation import DetailsReply, PlaceReply
-from app.models.trip_view import StartedView, TripView
+from app.models.trip_view import ListedTripView, StartedView, TripView
 from app.services.error_view_maker import log_error, make_error_view
 from app.services.run_slots import RunSlots
 from app.services.trip_limits import TripLimits
@@ -169,6 +169,10 @@ class TripRuns:
         """Return the trip as it is now, also while an action is running."""
         saved = await self._agent.read(trip_id)
         return self._views.make_trip(saved, is_running=self._lock.is_held(trip_id))
+
+    async def find(self, trip_ids: list[str]) -> list[ListedTripView]:
+        trips = await self._agent.find(trip_ids)
+        return [ListedTripView(**trip.model_dump(exclude={"created_at"})) for trip in trips]
 
     async def close(self) -> None:
         """Stop every action after its step, and wait until it is saved."""

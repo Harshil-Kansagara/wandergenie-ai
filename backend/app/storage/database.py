@@ -21,23 +21,30 @@ class Database:
     On Windows, psycopg needs asyncio.run(..., loop_factory=asyncio.SelectorEventLoop).
     """
 
-    def __init__(self, url: SecretStr) -> None:
+    def __init__(self, url: SecretStr, must_connect: bool = True) -> None:
+        """must_connect: False to start without PostgreSQL, and connect when it is there."""
+        self._must_connect = must_connect
         self._pool = AsyncConnectionPool(
             url.get_secret_value(),
             min_size=1,
             max_size=MAX_CONNECTIONS,
             timeout=SECONDS_TO_CONNECT,
+            # Then the pool gives up, and the next request makes it try again. The default is five
+            # minutes with longer and longer breaks, so it would notice PostgreSQL much too late.
+            reconnect_timeout=SECONDS_TO_CONNECT,
+            # Replaces a connection that was lost while nobody used it.
+            check=AsyncConnectionPool.check_connection,
             open=False,  # it can only be opened while an event loop is running
             # LangGraph's checkpointer needs these three.
             kwargs={"autocommit": True, "row_factory": dict_row, "prepare_threshold": 0},
         )
 
     async def __aenter__(self) -> Self:
-        """Connect. Raises DatabaseError if PostgreSQL cannot be reached."""
+        """Connect. Raises DatabaseError if it must connect, but PostgreSQL cannot be reached."""
         self._check_event_loop()
         try:
             with clear_errors():
-                await self._pool.open(wait=True, timeout=SECONDS_TO_CONNECT)
+                await self._pool.open(wait=self._must_connect, timeout=SECONDS_TO_CONNECT)
         except BaseException:
             await self._pool.close()  # or it keeps trying to connect
             raise
@@ -51,13 +58,15 @@ class Database:
         with clear_errors():
             await TripCheckpointer(self._pool, serde=serializer).setup()
 
-    async def create_checkpointer(self, serializer: SerializerProtocol) -> TripCheckpointer:
-        """Raises DatabaseError if a table is missing, also our own, before anything is planned."""
+    async def check_tables(self) -> None:
+        """Raise DatabaseError if a table is missing."""
         with clear_errors():
             async with self._pool.connection() as connection:
                 await connection.execute("SELECT 1 FROM checkpoint_migrations LIMIT 1")
                 await connection.execute("SELECT 1 FROM trips LIMIT 1")
                 await connection.execute("SELECT 1 FROM daily_usage LIMIT 1")
+
+    def create_checkpointer(self, serializer: SerializerProtocol) -> TripCheckpointer:
         return TripCheckpointer(self._pool, serde=serializer)
 
     def create_trip_store(self) -> PostgresTripStore:

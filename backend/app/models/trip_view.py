@@ -118,6 +118,15 @@ class TripView(BaseModel):
     credits: list[str]
 
 
+class ListedTripView(BaseModel):
+    """One trip in the list of the browser."""
+
+    id: str
+    title: str
+    status: TripStatus
+    updated_at: datetime
+
+
 class StartedView(BaseModel):
     """The first event of every stream. The page saves the ID, to open the trip again."""
 

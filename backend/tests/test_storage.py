@@ -58,7 +58,7 @@ def run[T](work: Coroutine[None, None, T]) -> T:
 
 
 async def make_agent(world: TripWorld, database: Database) -> TripAgent:
-    checkpointer = await database.create_checkpointer(make_serializer())
+    checkpointer = database.create_checkpointer(make_serializer())
     return TripAgent(world.graph, checkpointer, database.create_trip_store())
 
 
@@ -68,7 +68,7 @@ def test_missing_tables_say_how_to_create_them(test_database_url: str) -> None:
 
     async def work() -> None:
         async with Database(url) as database:
-            await database.create_checkpointer(make_serializer())
+            await database.check_tables()
 
     with pytest.raises(DatabaseError) as caught:
         run(work())
@@ -115,12 +115,12 @@ def test_every_type_is_the_same_after_postgresql(
 
     async def save() -> None:
         async with Database(database_url) as database:
-            saver = await database.create_checkpointer(make_serializer())
+            saver = database.create_checkpointer(make_serializer())
             await graph.compile(checkpointer=saver).ainvoke(state, config)
 
     async def load() -> TripState:
         async with Database(database_url) as database:
-            saver = await database.create_checkpointer(make_serializer())
+            saver = database.create_checkpointer(make_serializer())
             return (await graph.compile(checkpointer=saver).aget_state(config)).values
 
     run(save())
@@ -163,7 +163,7 @@ def test_trip_of_the_first_version_continues_from_postgresql(database_url: Secre
     async def work() -> TripState:
         trip_id = str(uuid4())
         async with Database(database_url) as database:
-            saver = await database.create_checkpointer(make_serializer())
+            saver = database.create_checkpointer(make_serializer())
             await load_old_trip("waiting", saver, trip_id)
             agent = TripAgent(TripWorld().graph, saver, database.create_trip_store())
             await send_reply(agent, trip_id, CONFIRM)

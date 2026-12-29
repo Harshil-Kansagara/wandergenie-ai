@@ -73,7 +73,8 @@ async def open_storage(url: SecretStr, is_required: bool) -> AsyncIterator[Stora
     async with AsyncExitStack() as stack:
         try:
             database = await stack.enter_async_context(Database(url))
-            checkpointer = await database.create_checkpointer(make_serializer())
+            await database.check_tables()
+            checkpointer = database.create_checkpointer(make_serializer())
             storage = Storage(checkpointer, database.create_trip_store(), is_saved=True)
         except DatabaseError as error:
             if is_required:

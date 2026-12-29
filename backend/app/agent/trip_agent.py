@@ -4,7 +4,7 @@ from contextlib import aclosing
 from dataclasses import dataclass
 from time import monotonic
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
@@ -27,6 +27,7 @@ from app.models.conversation import DetailsReply, PlaceReply, Question
 from app.models.edit import Edit
 from app.models.trip import TripRequest
 from app.models.trip_failure import TripFailure
+from app.models.trip_summary import TripSummary
 from app.storage.trip_store import TripStore
 
 logger = logging.getLogger(__name__)
@@ -72,6 +73,14 @@ def create_trip_id() -> str:
     return str(uuid4())
 
 
+def is_trip_id(text: str) -> bool:
+    """Tell whether this could be an ID, exactly as create_trip_id writes it."""
+    try:
+        return str(UUID(text)) == text
+    except ValueError:
+        return False
+
+
 class TripAgent:
     """Starts trips and continues them. The only class that the script and the API need.
 
@@ -93,6 +102,7 @@ class TripAgent:
 
         trip_id: from create_trip_id. A question is not a step: call read for it.
         """
+        await self._store.check()
         state: TripState = {
             "start_at": "understand",
             "conversation": [HumanMessage(content=words)],
@@ -230,10 +240,11 @@ class TripAgent:
 
         Raises TripNotFoundError, or UnreadableTripError if its data does not fit our types.
         """
+        self._check_id(trip_id)
         snapshot = await self._graph.aget_state(self._config(trip_id))
 
         if not snapshot.values:
-            raise TripNotFoundError("This trip was not found.")
+            raise TripNotFoundError
 
         new_fields = find_new_fields(snapshot.values)
         interrupt = snapshot.interrupts[0] if snapshot.interrupts else None
@@ -250,6 +261,10 @@ class TripAgent:
             new_fields=new_fields,
         )
 
+    async def find(self, trip_ids: list[str]) -> list[TripSummary]:
+        """Return the trips that exist, the last changed first."""
+        return await self._store.find([id_ for id_ in trip_ids if is_trip_id(id_)])
+
     async def correct_list(self, trip_id: str) -> None:
         """Save the status in the list, after a run was closed early."""
         saved = await self.read(trip_id)
@@ -260,10 +275,16 @@ class TripAgent:
 
         Raises TripNotFoundError.
         """
+        self._check_id(trip_id)
         # The list last: if this stops halfway, the trip is still there to delete again.
         await self._checkpointer.adelete_thread(trip_id)
         if not await self._store.delete(trip_id):
-            raise TripNotFoundError("This trip was not found.")
+            raise TripNotFoundError
+
+    def _check_id(self, trip_id: str) -> None:
+        """The ID comes from the browser, and PostgreSQL refuses some characters."""
+        if not is_trip_id(trip_id):
+            raise TripNotFoundError
 
     def _is_typed(self, reply: DetailsReply | PlaceReply) -> bool:
         words = reply.text if isinstance(reply, DetailsReply) else reply.new_destination

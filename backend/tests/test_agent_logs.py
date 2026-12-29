@@ -8,7 +8,7 @@ import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 
 from app.agent.serializer import make_serializer
-from app.agent.trip_agent import TripAgent
+from app.agent.trip_agent import TripAgent, create_trip_id
 from app.core.logging import LocalFormatter
 from app.storage.trip_store import InMemoryTripStore
 from tests.helpers.trip_data import (
@@ -72,7 +72,7 @@ def test_time_of_a_step_leaves_out_the_caller(
         agent = TripAgent(
             TripWorld().graph, InMemorySaver(serde=make_serializer()), InMemoryTripStore()
         )
-        async for _ in await agent.start("trip", WORDS):
+        async for _ in await agent.start(create_trip_id(), WORDS):
             clock[0] += 60
 
     asyncio.run(run())

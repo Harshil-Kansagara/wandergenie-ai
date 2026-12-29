@@ -1,6 +1,9 @@
 class TripNotFoundError(Exception):
     """There is no trip with this ID."""
 
+    def __init__(self) -> None:
+        super().__init__("This trip was not found.")
+
 
 class UnreadableTripError(Exception):
     """The trip exists, but its data does not fit our types. The message may be shown."""

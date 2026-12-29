@@ -108,13 +108,12 @@ def test_old_days_are_deleted(run: RunWork, database_url: SecretStr) -> None:
 
 def test_missing_table_is_noticed_before_anything_is_planned(test_database_url: str) -> None:
     """After an update of the app, without running the setup again."""
-    from app.agent.serializer import make_serializer
     from app.storage.errors import NOT_SET_UP, DatabaseError
     from scripts.setup_database import set_up
 
     async def work(url: SecretStr) -> None:
         async with Database(url) as database:
-            await database.create_checkpointer(make_serializer())
+            await database.check_tables()
 
     with make_schema(test_database_url) as url:
         set_up(url)

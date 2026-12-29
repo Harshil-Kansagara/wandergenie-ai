@@ -24,6 +24,7 @@ from app.agent.edit_rules import EditRules
 from app.agent.edit_steps import EditSteps
 from app.agent.failure_text import write_failure
 from app.agent.place_picker import PlacePicker
+from app.agent.plan_changer import PlanChanger
 from app.agent.plan_repairer import PlanRepairer
 from app.agent.prompts import write_date
 from app.agent.request_reader import RequestReader
@@ -89,12 +90,15 @@ def create_agent(
             BudgetCheck(estimator),
         ]
     )
+    repairer = PlanRepairer(planner, checker, estimator)
     edit_steps = EditSteps(
         reader=EditReader(model, date.today),
         rules=EditRules(date.today),
+        changer=PlanChanger(place_source, weather_source),
         planner=planner,
         wish_rules=WishRules(checker, estimator),
         checker=checker,
+        repairer=repairer,
         now=lambda: datetime.now(UTC),
     )
     graph = TripGraph(
@@ -104,7 +108,7 @@ def create_agent(
         weather_source=weather_source,
         planner=planner,
         checker=checker,
-        repairer=PlanRepairer(planner, checker, estimator),
+        repairer=repairer,
         edit_steps=edit_steps,
         now=lambda: datetime.now(UTC),
     )

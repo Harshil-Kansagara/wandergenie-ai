@@ -1,5 +1,6 @@
 import logging
-from dataclasses import dataclass, replace
+from collections.abc import Set
+from dataclasses import dataclass, field, replace
 
 from app.agent.day_planner import DayPlanner
 from app.checks.cost_estimator import CostEstimator
@@ -21,6 +22,8 @@ class RepairRound:
     calls: list[CallRecord]
     # Why the round stopped early.
     failure: ModelCallError | None = None
+    # The numbers of the days that got a new answer, also if it was not better.
+    tried: list[int] = field(default_factory=list)
 
 
 class PlanRepairer:
@@ -32,21 +35,30 @@ class PlanRepairer:
         self._estimator = estimator
 
     async def repair(
-        self, context: PlanContext, problems: list[Problem], max_days: int
+        self,
+        context: PlanContext,
+        problems: list[Problem],
+        max_days: int,
+        skip_days: Set[int] = frozenset(),
     ) -> RepairRound:
-        """Repair at most max_days days, those with the most errors first."""
-        errors = self._errors_by_day(context, problems)
+        """Repair at most max_days days, those with the most errors first.
+
+        skip_days: the numbers of days that must not change.
+        """
+        errors = self._errors_by_day(context, problems, skip_days)
         most_first = sorted(errors, key=lambda day_number: (-len(errors[day_number]), day_number))
         helped = False
         calls: list[CallRecord] = []
+        tried: list[int] = []
 
         for day_number in most_first[:max_days]:
             try:
                 planned = await self._planner.repair(day_number, errors[day_number], context)
             except ModelCallError as error:
                 calls.append(error.record)
-                return RepairRound(context.days, helped, calls, error)
+                return RepairRound(context.days, helped, calls, error, tried)
 
+            tried.append(day_number)
             calls += planned.calls
             days = list(context.days)
             days[day_number - 1] = planned.day
@@ -56,22 +68,27 @@ class PlanRepairer:
             if is_better:
                 context = candidate
                 helped = True
-        return RepairRound(context.days, helped, calls)
+        return RepairRound(context.days, helped, calls, tried=tried)
 
     def _errors_by_day(
-        self, context: PlanContext, problems: list[Problem]
+        self, context: PlanContext, problems: list[Problem], skip_days: Set[int]
     ) -> dict[int, list[Problem]]:
         """An error about the whole trip, such as the budget, goes to the most expensive day."""
+        free = [n for n in range(1, len(context.days) + 1) if n not in skip_days]
         errors: dict[int, list[Problem]] = {}
         for problem in problems:
-            if problem.severity == "error":
-                day_number = problem.day or self._most_expensive_day(context)
+            if problem.severity != "error" or not free:
+                continue
+            day_number = problem.day or self._most_expensive_day(context, free)
+            if day_number in free:
                 errors.setdefault(day_number, []).append(problem)
         return errors
 
-    def _most_expensive_day(self, context: PlanContext) -> int:
-        costs = [self._estimator.day_cost(day, context) or 0 for day in context.days]
-        return costs.index(max(costs)) + 1
+    def _most_expensive_day(self, context: PlanContext, day_numbers: list[int]) -> int:
+        def cost(day_number: int) -> float:
+            return self._estimator.day_cost(context.days[day_number - 1], context) or 0
+
+        return max(day_numbers, key=cost)
 
     def _is_better(self, new: PlanContext, old: PlanContext) -> bool:
         """Fewer errors is better. If both are over the budget, so is a lower cost."""

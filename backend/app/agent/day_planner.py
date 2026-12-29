@@ -2,7 +2,7 @@ import logging
 from dataclasses import dataclass
 
 from app.agent.day_prompt_writer import DayPromptWriter
-from app.agent.meal_reason import write_meal_reason
+from app.agent.meal_reason import explain_meal
 from app.agent.place_picker import PlacePicker
 from app.agent.short_ids import read_short_id
 from app.checks.plan_context import PlanContext
@@ -116,7 +116,7 @@ class DayPlanner:
         for stop in sorted(stops, key=lambda stop: stop.start):
             if stop.place_id not in seen:
                 seen.add(stop.place_id)
-                kept.append(self._explain_meal(stop, context))
+                kept.append(explain_meal(stop, context.places, context.request))
         return DayPlan(date=context.request.date_of(day_number), stops=kept)
 
     def _log(
@@ -135,13 +135,6 @@ class DayPlanner:
     def _count_real(self, day: DayPlan, context: PlanContext) -> int:
         """Leave out invented places, because removing one is a good repair."""
         return sum(stop.place_id in context.places for stop in day.stops)
-
-    def _explain_meal(self, stop: Stop, context: PlanContext) -> Stop:
-        """Replace the reason of a meal with our data. A sight keeps the reason of the model."""
-        if not self._serves_food(stop, context):
-            return stop
-        reason = write_meal_reason(context.places[stop.place_id], context.request)
-        return stop.model_copy(update={"reason": reason})
 
     def _serves_food(self, stop: Stop, context: PlanContext) -> bool:
         place = context.places.get(stop.place_id)

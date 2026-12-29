@@ -63,6 +63,7 @@ def make_full_state() -> TripState:
             days_to_plan=[2],
             last_problem="The new day is the same as before.",
             repairs=1,
+            failed_days={2},
         ),
         edit_notes=["Your food needs have changed."],
         unwanted={"museum"},

@@ -1,6 +1,7 @@
 """Real agent classes with a fake model and in-memory travel data, for a trip to Goa."""
 
 import json
+from collections.abc import Sequence
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -10,14 +11,17 @@ from app.agent.edit_reader import EditReader
 from app.agent.edit_rules import EditRules
 from app.agent.edit_steps import EditSteps
 from app.agent.place_picker import PlacePicker
+from app.agent.plan_changer import PlanChanger
 from app.agent.plan_repairer import PlanRepairer
 from app.agent.request_reader import RequestReader
 from app.agent.state import TripState
 from app.agent.trip_graph import TripGraph
 from app.agent.trip_questions import TripQuestions
 from app.agent.wish_rules import WishRules
+from app.checks.budget_check import BudgetCheck
 from app.checks.cost_estimator import CostEstimator
 from app.checks.country_costs import COSTS
+from app.checks.diet_check import DietCheck
 from app.checks.known_places_check import KnownPlacesCheck
 from app.checks.opening_hours_reader import OpeningHoursReader
 from app.checks.plan_checker import PlanChecker
@@ -40,12 +44,16 @@ from tests.helpers.plan_data import GOA, START, make_place, make_weather
 
 JAIPUR = GOA.model_copy(update={"name": "Jaipur", "full_name": "Jaipur, India", "place_id": "j"})
 EMPTY_TOWN = GOA.model_copy(update={"name": "Empty", "full_name": "Empty, India", "place_id": "e"})
-# Three museums for each day, such as "1a", two restaurants, and a sight without an entry fee.
+# Three museums for each day, such as "1a", three restaurants, and an outdoor sight without a fee.
 PLACES = (
     [make_place(f"{day}{letter}") for day in range(1, 15) for letter in "abc"]
     + [make_place(name, kind="restaurant") for name in ("lunch", "dinner")]
-    + [make_place("beach", kind="beach")]
+    + [make_place("grill", kind="restaurant", diet_options={Diet.VEGAN: False})]
+    + [make_place("beach", kind="beach", indoor=False)]
 )
+# Found only by a search with this diet.
+VEGAN_PLACE = make_place("green", kind="restaurant", diet_options={Diet.VEGAN: True})
+DRY, WET = 1, 40  # mm of rain
 NOW = datetime(2027, 1, 3, 12, tzinfo=UTC)
 BROKEN = "not JSON"  # the model fails after two answers like this
 CONFIRM = PlaceReply(new_destination=None)
@@ -108,12 +116,25 @@ class PlacesForTest(InMemoryPlaceSource):
         self.diets.append(diet)
         if self.fail:
             raise TravelDataError("The place search failed.")
-        return await super().find_places(location, diet)
+        places = await super().find_places(location, diet)
+        return [*places, VEGAN_PLACE] if Diet.VEGAN in (diet or ()) else places
 
 
-class BrokenWeather(InMemoryWeatherSource):
-    async def get_forecast(self, *_: Any) -> dict[date, DailyWeather | None]:
-        raise TravelDataError("The weather service failed.")
+class WeatherForTest(InMemoryWeatherSource):
+    """Counts the requests, and can fail."""
+
+    def __init__(self, forecast: list[DailyWeather], fail: bool) -> None:
+        super().__init__(forecast)
+        self.fail = fail
+        self.requests = 0
+
+    async def get_forecast(
+        self, location: Location, start_date: date, days: int
+    ) -> dict[date, DailyWeather | None]:
+        self.requests += 1
+        if self.fail:
+            raise TravelDataError("The weather service failed.")
+        return await super().get_forecast(location, start_date, days)
 
 
 class TripWorld:
@@ -128,7 +149,9 @@ class TripWorld:
         new_days: list[str | Exception] | None = None,
         places_fail: bool = False,
         weather_fails: bool = False,
+        rain: Sequence[int] = (DRY, DRY),
     ) -> None:
+        """rain: in mm for each day, from START."""
         self.model = FakeChatModel(
             answers={
                 "TripRequest": understand or [understood()],
@@ -139,28 +162,39 @@ class TripWorld:
             }
         )
         self.places = PlacesForTest(places_fail)
-        forecast = [weather for weather in make_weather(1, 1).values() if weather]
-        weather = BrokenWeather([]) if weather_fails else InMemoryWeatherSource(forecast)
+        forecast = [weather for weather in make_weather(*rain).values() if weather]
+        self.weather = WeatherForTest(forecast, weather_fails)
         model = StructuredModel(make_client(self.model), FAKE)
         estimator = CostEstimator(COSTS)
         planner = DayPlanner(
             model, PlacePicker(OpeningHoursReader(), estimator), DayPromptWriter(estimator)
         )
-        checker = PlanChecker([KnownPlacesCheck(), StopCountCheck(), WeatherCheck()])
+        checker = PlanChecker(
+            [
+                KnownPlacesCheck(),
+                StopCountCheck(),
+                DietCheck(),
+                WeatherCheck(),
+                BudgetCheck(estimator),
+            ]
+        )
+        repairer = PlanRepairer(planner, checker, estimator)
         self.graph = TripGraph(
             reader=RequestReader(model, today=lambda: START),
             questions=TripQuestions(today=lambda: START, estimator=estimator),
             place_source=self.places,
-            weather_source=weather,
+            weather_source=self.weather,
             planner=planner,
             checker=checker,
-            repairer=PlanRepairer(planner, checker, estimator),
+            repairer=repairer,
             edit_steps=EditSteps(
                 reader=EditReader(model, lambda: START),
                 rules=EditRules(lambda: START),
+                changer=PlanChanger(self.places, self.weather),
                 planner=planner,
                 wish_rules=WishRules(checker, estimator),
                 checker=checker,
+                repairer=repairer,
                 now=lambda: NOW,
             ),
             now=lambda: NOW,

@@ -41,9 +41,12 @@ class Edit(BaseModel):
 
     # The copy that is changed. None until the change is prepared.
     plan: PlanVersion | None = None
-    # Chosen once, and never changed by this edit.
-    locked_days: set[int] = Field(default_factory=set)
+    # Chosen once, and never changed by this edit. None until then.
+    locked_days: set[int] | None = None
+    # To plan again, or new days.
     days_to_plan: list[int] = Field(default_factory=list)
     # Why the last answer for the first of these days was not good enough.
     last_problem: str | None = None
     repairs: int = 0
+    # A repair did not help, so another day is tried.
+    failed_days: set[int] = Field(default_factory=set)

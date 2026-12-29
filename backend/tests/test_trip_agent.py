@@ -436,7 +436,8 @@ def test_new_edit_replaces_one_that_failed() -> None:
     change(agent, trip_id, "make day 2 cheaper")
     change(agent, trip_id, "the budget is 3000")
     trip = read(agent, trip_id)
-    assert trip.state["edit"].words == "the budget is 3000"
+    assert trip.state["request"].budget_inr == 3000
+    assert planned(trip.state) == [stop_ids(1), stop_ids(2)]
     assert trip.state["failure"] is None
 
 

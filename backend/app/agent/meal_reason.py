@@ -1,7 +1,16 @@
 from app.models.place import Place
+from app.models.plan import Stop
 from app.models.trip import TripRequest
 
 UNKNOWN = "not stated, so ask before you go"
+
+
+def explain_meal(stop: Stop, places: dict[str, Place], request: TripRequest) -> Stop:
+    """Replace the reason of a meal with our data. A sight keeps the reason of the model."""
+    place = places.get(stop.place_id)
+    if place is None or not place.serves_food:
+        return stop
+    return stop.model_copy(update={"reason": write_meal_reason(place, request)})
 
 
 def write_meal_reason(place: Place, request: TripRequest) -> str:

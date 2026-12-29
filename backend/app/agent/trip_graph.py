@@ -19,8 +19,10 @@ from app.agent.request_reader import RequestReader
 from app.agent.routing import (
     MAX_DAY_REPAIRS,
     route_after_check,
+    route_after_check_edit,
     route_after_draft,
     route_after_read_edit,
+    route_after_repair_edit,
     route_after_travel_data,
     route_after_understand,
     route_edit_days,
@@ -89,6 +91,7 @@ class TripGraph:
         graph.add_node("prepare_edit", self._edit_steps.prepare)
         graph.add_node("plan_edit_day", self._edit_steps.plan_day)
         graph.add_node("check_edit", self._edit_steps.check)
+        graph.add_node("repair_edit", self._edit_steps.repair)
         graph.add_node("finish_edit", self._edit_steps.finish)
 
         graph.add_conditional_edges(
@@ -101,6 +104,7 @@ class TripGraph:
                 "check": "check",
                 "read_edit": "read_edit",
                 "plan_edit_day": "plan_edit_day",
+                "repair_edit": "repair_edit",
             },
         )
 
@@ -168,7 +172,24 @@ class TripGraph:
                 },
             )
 
-        graph.add_edge("check_edit", "finish_edit")
+        graph.add_conditional_edges(
+            "check_edit",
+            route_after_check_edit,
+            {
+                "repair_edit": "repair_edit",
+                "finish_edit": "finish_edit",
+            },
+        )
+
+        graph.add_conditional_edges(
+            "repair_edit",
+            route_after_repair_edit,
+            {
+                "check_edit": "check_edit",
+                "finish": END,
+            },
+        )
+
         graph.add_edge("finish_edit", END)
 
         return graph.compile(checkpointer=checkpointer)

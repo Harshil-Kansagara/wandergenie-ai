@@ -139,3 +139,35 @@ def test_failure_keeps_the_days_repaired_before_it() -> None:
     assert result.calls[-1] is LIMIT.record
     assert len(result.calls) == 2
     assert [day for day, _ in planner.asked] == [1, 2]
+
+
+def repair_without(planner: FakePlanner, skip_days: set[int], **request: Any) -> RepairRound:
+    context = make_context(
+        [make_stop("paid0"), make_stop("paid1")],
+        [make_stop("bad"), make_stop("paid2")],
+        [make_stop("bad")],
+        places=PLACES,
+        **request,
+    )
+    repairer = PlanRepairer(planner, CHECKER, ESTIMATOR)
+    problems = CHECKER.check(context)
+    return asyncio.run(repairer.repair(context, problems, max_days=9, skip_days=skip_days))
+
+
+def test_skipped_day_is_not_repaired() -> None:
+    planner = FakePlanner({3: ["free1"]})
+    result = repair_without(planner, {1, 2})
+    assert planner.asked == [(3, ["known_places"])]
+    assert (result.helped, result.tried) == (True, [3])
+
+
+def test_budget_goes_to_the_most_expensive_day_that_may_change() -> None:
+    planner = FakePlanner({2: ["free1"], 3: ["free2"]})
+    # Food is 600 and three visits are 300, so 700 is more than 20% too low.
+    repair_without(planner, {1}, travellers=2, budget_inr=700)
+    assert planner.asked[0] == (2, ["known_places", "budget"])
+
+
+def test_nothing_is_repaired_when_every_day_is_skipped() -> None:
+    result = repair_without(FakePlanner({}), {1, 2, 3}, travellers=2, budget_inr=700)
+    assert (result.helped, result.calls, result.tried) == (False, [], [])

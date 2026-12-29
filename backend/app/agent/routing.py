@@ -6,6 +6,7 @@ from app.models.trip_failure import StartStep
 
 MAX_REPAIRS = 3  # rounds
 MAX_DAY_REPAIRS = 9  # for the whole trip, because each one is a model call
+MAX_EDIT_REPAIRS = 3  # for one edit, one day each
 
 
 def route_start(state: TripState) -> StartStep:
@@ -74,12 +75,8 @@ def route_after_check(state: TripState) -> Literal["repair", "finish"]:
 
 
 def route_after_read_edit(state: TripState) -> Literal["prepare_edit", "finish"]:
-    """Finish after a failure, or if the change is not possible.
-
-    The other kinds of change are only read for now.
-    """
-    edit = state["edit"]
-    if state["failure"] is not None or edit is None or edit.request.kind != EditKind.DAYS:
+    """Finish after a failure, or if the change is not possible."""
+    if state["failure"] is not None or state["edit"] is None:
         return "finish"
     return "prepare_edit"
 
@@ -89,3 +86,26 @@ def route_edit_days(state: TripState) -> Literal["plan_edit_day", "check_edit", 
     if state["failure"] is not None:
         return "finish"
     return "plan_edit_day" if state["edit"].days_to_plan else "check_edit"
+
+
+def route_after_check_edit(state: TripState) -> Literal["repair_edit", "finish_edit"]:
+    """Repair errors on days that may change. An edit is finished with the errors that are left.
+
+    A wish for some days is not repaired, because its days were already judged one by one.
+    """
+    edit = state["edit"]
+    if edit.request.kind == EditKind.DAYS or edit.repairs >= MAX_EDIT_REPAIRS:
+        return "finish_edit"
+
+    all_days = set(range(1, len(edit.plan.days) + 1))
+    free = all_days - edit.locked_days - edit.failed_days
+    # An error about the whole trip can be repaired on any free day.
+    can_repair = any(
+        problem.severity == "error" and (problem.day in free or (problem.day is None and free))
+        for problem in edit.plan.problems
+    )
+    return "repair_edit" if can_repair else "finish_edit"
+
+
+def route_after_repair_edit(state: TripState) -> Literal["check_edit", "finish"]:
+    return "finish" if state["failure"] is not None else "check_edit"

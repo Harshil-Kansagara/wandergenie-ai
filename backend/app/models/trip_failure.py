@@ -3,10 +3,16 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-# The steps where a run can begin: a new trip at the first one, an edit at
-# "read_edit", and a trip that stopped at any.
+# The steps where a run can begin: a new trip at the first one, an edit at "read_edit", and a trip
+# that stopped at any.
 StartStep = Literal[
-    "understand", "get_travel_data", "draft_day", "check", "read_edit", "plan_edit_day"
+    "understand",
+    "get_travel_data",
+    "draft_day",
+    "check",
+    "read_edit",
+    "plan_edit_day",
+    "repair_edit",
 ]
 
 

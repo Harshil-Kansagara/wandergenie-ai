@@ -6,6 +6,8 @@ from pydantic import BaseModel
 ErrorCode = Literal[
     "not_found",
     "busy",
+    "limit_reached",
+    "planner_busy",
     "not_possible",
     "unreadable",
     "unavailable",

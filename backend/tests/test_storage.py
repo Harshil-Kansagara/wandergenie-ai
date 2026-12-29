@@ -22,6 +22,8 @@ from app.checks.country_costs import COSTS
 from app.core.config import Settings
 from app.core.logging import LoggingConfigurator
 from app.models.plan import DayDraft
+from app.services.run_slots import RunSlots
+from app.services.trip_limits import NoLimits
 from app.services.trip_lock import TripLock
 from app.services.trip_runs import TripRuns
 from app.services.trip_view_maker import TripViewMaker
@@ -244,10 +246,11 @@ def test_trip_deleted_after_the_browser_left_leaves_nothing(
         gate = Gate(monkeypatch, DayDraft)
         async with Database(database_url) as database:
             agent, lock = await make_agent(TripWorld(), database), TripLock()
-            runs = TripRuns(agent, lock, TripViewMaker(CostEstimator(COSTS)))
+            views = TripViewMaker(CostEstimator(COSTS))
+            runs = TripRuns(agent, lock, views, NoLimits(), RunSlots(None))
             trip_id = await start_trip(agent)
             question = (await runs.read(trip_id)).question
-            with await runs.reply(trip_id, question.id, CONFIRM):
+            with await runs.reply(trip_id, question.id, CONFIRM, "anna"):
                 await gate.reached.wait()
             with pytest.raises(TripBusyError):
                 await runs.delete(trip_id)

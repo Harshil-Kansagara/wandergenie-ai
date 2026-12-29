@@ -14,6 +14,7 @@ from app.agent.errors import (
     UnexpectedReplyError,
 )
 from app.agent.serializer import make_serializer
+from app.agent.trip_agent import MAX_TYPED_ANSWERS
 from app.models.conversation import DetailsReply, PlaceReply
 from app.storage.errors import DatabaseError
 from app.storage.trip_store import InMemoryTripStore
@@ -271,6 +272,26 @@ def test_same_question_asked_again_has_a_new_id() -> None:
 def test_finished_trip_has_no_question_id() -> None:
     agent = make_agent(TripWorld())
     assert read(agent, finish(agent)).question_id is None
+
+
+# Typed answers are free, so there is a maximum
+
+
+def test_only_so_many_typed_answers_before_the_plan() -> None:
+    world = TripWorld(understand=[understood()])
+    agent = make_agent(world)
+    trip_id = start(agent)[0].trip_id
+    for _ in range(MAX_TYPED_ANSWERS):
+        reply(agent, trip_id, DetailsReply(text="2 days"))
+    before = read(agent, trip_id)
+    for answer in (DetailsReply(text="2 days"), PlaceReply(new_destination="Jaipur")):
+        with pytest.raises(UnexpectedReplyError, match="at most 5"):
+            reply(agent, trip_id, answer)
+    assert read(agent, trip_id) == before
+    assert len(world.model.requests) == 1 + MAX_TYPED_ANSWERS
+
+    reply(agent, trip_id, CONFIRM)  # the trip can still be planned
+    assert len(read(agent, trip_id).state["days"]) == 2
 
 
 # Continuing a trip that stopped halfway

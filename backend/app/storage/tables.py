@@ -7,6 +7,20 @@ import sqlalchemy as sa
 
 METADATA = sa.MetaData()
 
+# How much each visitor used today, and all of them together. Older days are deleted.
+DAILY_USAGE = sa.Table(
+    "daily_usage",
+    METADATA,
+    sa.Column("day", sa.Date, primary_key=True),
+    sa.Column("kind", sa.Text, primary_key=True),
+    # A hash, never the address.
+    sa.Column("visitor", sa.Text, primary_key=True),
+    sa.Column("used", sa.Integer, nullable=False),
+    sa.Column("allowed", sa.Integer, nullable=False),
+    # UsageStore needs this rule to refuse an action. Alembic does not compare it.
+    sa.CheckConstraint("used <= allowed", name="daily_usage_limit"),
+)
+
 TRIPS = sa.Table(
     "trips",
     METADATA,

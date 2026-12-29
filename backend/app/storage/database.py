@@ -9,6 +9,7 @@ from pydantic import SecretStr
 from app.storage.errors import clear_errors
 from app.storage.trip_checkpointer import TripCheckpointer
 from app.storage.trip_store import PostgresTripStore
+from app.storage.usage_store import UsageStore
 
 MAX_CONNECTIONS = 5
 SECONDS_TO_CONNECT = 5
@@ -56,10 +57,14 @@ class Database:
             async with self._pool.connection() as connection:
                 await connection.execute("SELECT 1 FROM checkpoint_migrations LIMIT 1")
                 await connection.execute("SELECT 1 FROM trips LIMIT 1")
+                await connection.execute("SELECT 1 FROM daily_usage LIMIT 1")
         return TripCheckpointer(self._pool, serde=serializer)
 
     def create_trip_store(self) -> PostgresTripStore:
         return PostgresTripStore(self._pool)
+
+    def create_usage_store(self) -> UsageStore:
+        return UsageStore(self._pool)
 
     def _check_event_loop(self) -> None:
         """Without this, the wrong loop looks like a database that is down."""

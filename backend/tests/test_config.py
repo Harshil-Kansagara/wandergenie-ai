@@ -1,3 +1,4 @@
+from ipaddress import ip_network
 from pathlib import Path
 
 import pytest
@@ -50,3 +51,14 @@ def test_error_names_the_setting_but_shows_no_value(
         Settings(_env_file=env_file)
     assert field in str(caught.value)
     assert "not-a-key" not in str(caught.value)
+
+
+def test_proxies_are_read_as_networks(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TRUSTED_PROXIES", '["10.0.0.0/8", "fd00::/8"]')
+    settings = Settings(_env_file=None, database_url="postgresql://localhost/test")
+    assert settings.trusted_proxies == [ip_network("10.0.0.0/8"), ip_network("fd00::/8")]
+
+
+def test_limit_cannot_be_negative() -> None:
+    with pytest.raises(ValidationError, match="trips_per_day"):
+        Settings(_env_file=None, database_url="postgresql://localhost/test", trips_per_day=-1)

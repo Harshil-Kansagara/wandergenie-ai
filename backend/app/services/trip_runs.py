@@ -8,9 +8,12 @@ from pydantic import BaseModel
 
 from app.agent.trip_agent import TripAgent, TripStep, create_trip_id
 from app.enums.trip_status import TripStatus
+from app.enums.usage_kind import UsageKind
 from app.models.conversation import DetailsReply, PlaceReply
 from app.models.trip_view import StartedView, TripView
 from app.services.error_view_maker import log_error, make_error_view
+from app.services.run_slots import RunSlots
+from app.services.trip_limits import TripLimits
 from app.services.trip_lock import TripLock
 from app.services.trip_view_maker import TripViewMaker
 
@@ -21,8 +24,18 @@ LAST_EVENTS: dict[TripStatus, EventName] = {
     TripStatus.UNFINISHED: "stopped",
 }
 
-# Checks if an action is possible, and returns its steps.
-OpenSteps = Callable[[], Awaitable[AsyncGenerator[TripStep]]]
+
+@dataclass(frozen=True)
+class Action:
+    """An action that is possible, but has not started."""
+
+    steps: AsyncGenerator[TripStep]
+    # Which daily limit it counts for. None if it is free.
+    counts_as: UsageKind | None = None
+
+
+# Raises an error if the action is not possible.
+OpenAction = Callable[[], Awaitable[Action]]
 
 
 @dataclass(frozen=True)
@@ -88,31 +101,60 @@ class TripRuns:
     """Everything a user can do with a trip, one action at a time.
 
     start, reply, edit and resume run in the background, so that a lost connection never cancels
-    a step that is already paid for. They return when the checks are done, and raise the errors
-    of TripAgent or TripBusyError if the action is not possible.
+    a step that is already paid for. They return when the checks are done. If the action is not
+    possible, they raise an error of TripAgent, of the limits, or TripBusyError.
+    visitor: the hash that the limits count.
     """
 
-    def __init__(self, agent: TripAgent, lock: TripLock, views: TripViewMaker) -> None:
+    def __init__(
+        self,
+        agent: TripAgent,
+        lock: TripLock,
+        views: TripViewMaker,
+        limits: TripLimits,
+        slots: RunSlots,
+    ) -> None:
         self._agent = agent
         self._lock = lock
         self._views = views
+        self._limits = limits
+        self._slots = slots
         # Also keeps the tasks alive, because asyncio itself does not.
         self._runs: dict[asyncio.Task[None], TripRun] = {}
 
-    async def start(self, words: str) -> TripRun:
+    async def start(self, words: str, visitor: str) -> TripRun:
         trip_id = create_trip_id()
-        return await self._begin(trip_id, lambda: self._agent.start(trip_id, words))
+
+        async def open_action() -> Action:
+            return Action(await self._agent.start(trip_id, words), UsageKind.TRIP)
+
+        return await self._begin(trip_id, visitor, open_action)
 
     async def reply(
-        self, trip_id: str, question_id: str, reply: DetailsReply | PlaceReply
+        self, trip_id: str, question_id: str, reply: DetailsReply | PlaceReply, visitor: str
     ) -> TripRun:
-        return await self._begin(trip_id, lambda: self._agent.reply(trip_id, question_id, reply))
+        """Free, because the trip is already counted. TripAgent limits the typed answers."""
 
-    async def edit(self, trip_id: str, words: str) -> TripRun:
-        return await self._begin(trip_id, lambda: self._agent.edit(trip_id, words))
+        async def open_action() -> Action:
+            return Action(await self._agent.reply(trip_id, question_id, reply))
 
-    async def resume(self, trip_id: str) -> TripRun:
-        return await self._begin(trip_id, lambda: self._agent.resume(trip_id))
+        return await self._begin(trip_id, visitor, open_action)
+
+    async def edit(self, trip_id: str, words: str, visitor: str) -> TripRun:
+        async def open_action() -> Action:
+            return Action(await self._agent.edit(trip_id, words), UsageKind.CHANGE)
+
+        return await self._begin(trip_id, visitor, open_action)
+
+    async def resume(self, trip_id: str, visitor: str) -> TripRun:
+        """Counts as a change only after a failure, because a lost connection wasted nothing."""
+
+        async def open_action() -> Action:
+            saved = await self._agent.read(trip_id)
+            steps = await self._agent.resume(trip_id)
+            return Action(steps, UsageKind.CHANGE if saved.state["failure"] else None)
+
+        return await self._begin(trip_id, visitor, open_action)
 
     async def undo(self, trip_id: str) -> TripView:
         with self._lock.hold(trip_id):
@@ -134,9 +176,9 @@ class TripRuns:
             run.stop()
         await asyncio.gather(*self._runs)
 
-    async def _begin(self, trip_id: str, open_steps: OpenSteps) -> TripRun:
+    async def _begin(self, trip_id: str, visitor: str, open_action: OpenAction) -> TripRun:
         run = TripRun()
-        task = asyncio.create_task(self._work(run, trip_id, open_steps))
+        task = asyncio.create_task(self._work(run, trip_id, visitor, open_action))
         self._runs[task] = run
         task.add_done_callback(self._runs.pop)
         try:
@@ -146,16 +188,25 @@ class TripRuns:
             raise
         return run
 
-    async def _work(self, run: TripRun, trip_id: str, open_steps: OpenSteps) -> None:
+    async def _work(
+        self, run: TripRun, trip_id: str, visitor: str, open_action: OpenAction
+    ) -> None:
         """Hold the trip from before the checks until the last save."""
         try:
             with self._lock.hold(trip_id):
-                async with aclosing(await open_steps()) as steps:
-                    run.accept()
-                    last = await self._follow(run, trip_id, steps)
+                action = await open_action()
+                async with aclosing(action.steps) as steps:
+                    if run.is_stopped:  # nobody listens any more, so do not count it
+                        run.accept()
+                        return
+                    with self._slots.take():
+                        # Last, so that an action that is refused is never counted.
+                        if action.counts_as:
+                            await self._limits.count(action.counts_as, visitor)
+                        run.accept()
+                        last = await self._follow(run, trip_id, steps)
             # The trip is free now, so the user can answer at once.
-            if last:
-                run.send(last)
+            run.send(last)
         except Exception as error:
             run.fail(error)
         finally:
@@ -163,10 +214,8 @@ class TripRuns:
 
     async def _follow(
         self, run: TripRun, trip_id: str, steps: AsyncGenerator[TripStep]
-    ) -> TripEvent | None:
-        """Send the steps, and return the last event. None if nothing was run."""
-        if run.is_stopped:
-            return None
+    ) -> TripEvent:
+        """Send the steps, and return the last event."""
         run.send(TripEvent("started", StartedView(trip_id=trip_id)))
         async for step in steps:
             if view := self._views.make_step(step):

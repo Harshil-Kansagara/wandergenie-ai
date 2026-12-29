@@ -31,6 +31,9 @@ from app.storage.trip_store import TripStore
 
 logger = logging.getLogger(__name__)
 
+# Before the plan. Each one is a model call that no daily limit counts.
+MAX_TYPED_ANSWERS = 5
+
 
 @dataclass(frozen=True)
 class TripStep:
@@ -146,6 +149,12 @@ class TripAgent:
         if saved.question.kind == "place" and is_skip:
             raise UnexpectedReplyError("Please confirm the trip, or say what to change.")
 
+        if self._is_typed(reply) and self._count_typed(saved) >= MAX_TYPED_ANSWERS:
+            raise UnexpectedReplyError(
+                f"You can type at most {MAX_TYPED_ANSWERS} answers for one trip. Please continue "
+                "without typing, or start a new trip."
+            )
+
         return self._continue(saved, Command(resume=reply, update=saved.new_fields))
 
     async def edit(self, trip_id: str, words: str) -> AsyncGenerator[TripStep]:
@@ -255,6 +264,15 @@ class TripAgent:
         await self._checkpointer.adelete_thread(trip_id)
         if not await self._store.delete(trip_id):
             raise TripNotFoundError("This trip was not found.")
+
+    def _is_typed(self, reply: DetailsReply | PlaceReply) -> bool:
+        words = reply.text if isinstance(reply, DetailsReply) else reply.new_destination
+        return words is not None
+
+    def _count_typed(self, saved: SavedTrip) -> int:
+        messages = saved.state["conversation"]
+        # The first message is the request itself.
+        return sum(isinstance(message, HumanMessage) for message in messages) - 1
 
     def _check_plan_is_finished(self, saved: SavedTrip) -> None:
         if saved.question is not None:

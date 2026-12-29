@@ -1,7 +1,8 @@
 from functools import lru_cache
+from ipaddress import IPv4Network, IPv6Network
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -31,6 +32,18 @@ class Settings(BaseSettings):
     geoapify_api_key: SecretStr | None = None
 
     redis_url: SecretStr | None = None
+
+    # These protect the daily limits of the model and of Geoapify. MODEL=fake has no limits.
+    trips_per_visitor_per_day: int = Field(default=3, ge=0)
+    changes_per_visitor_per_day: int = Field(default=15, ge=0)
+    trips_per_day: int = Field(default=8, ge=0)
+    changes_per_day: int = Field(default=20, ge=0)
+    runs_at_once: int = Field(default=2, ge=0)
+
+    # Hides the addresses of the visitors.
+    visitor_key: SecretStr | None = None
+    # Our own proxies. Only they are believed when they say who the visitor is.
+    trusted_proxies: list[IPv4Network | IPv6Network] = []
 
 
 @lru_cache

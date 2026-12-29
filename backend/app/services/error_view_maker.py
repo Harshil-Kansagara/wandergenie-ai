@@ -11,6 +11,7 @@ from app.agent.errors import (
     UnreadableTripError,
 )
 from app.models.error_view import ErrorView
+from app.services.errors import LimitReachedError, PlannerBusyError
 from app.storage.errors import DatabaseError
 
 APP_FOLDER = Path(__file__).parents[1]
@@ -27,6 +28,10 @@ def make_error_view(error: Exception) -> ErrorView:
             return ErrorView(code="busy", message=str(error))
         case UnexpectedReplyError() | CannotEditError() | CannotResumeError():
             return ErrorView(code="not_possible", message=str(error))
+        case LimitReachedError():
+            return ErrorView(code="limit_reached", message=str(error), retry_at=error.retry_at)
+        case PlannerBusyError():
+            return ErrorView(code="planner_busy", message=str(error), retry_at=error.retry_at)
         case UnreadableTripError():
             return ErrorView(code="unreadable", message="This trip cannot be opened any more.")
         case DatabaseError():

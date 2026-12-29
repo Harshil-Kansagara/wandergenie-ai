@@ -118,6 +118,12 @@ class TripView(BaseModel):
     credits: list[str]
 
 
+class StartedView(BaseModel):
+    """The first event of every stream. The page saves the ID, to open the trip again."""
+
+    trip_id: str
+
+
 class StepView(BaseModel):
     """One step that has just finished."""
 

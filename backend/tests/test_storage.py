@@ -13,18 +13,25 @@ from langgraph.graph import END, START, StateGraph
 from psycopg.conninfo import make_conninfo
 from pydantic import SecretStr
 
-from app.agent.errors import TripNotFoundError
+from app.agent.errors import TripBusyError, TripNotFoundError
 from app.agent.serializer import make_serializer
 from app.agent.state import TripState
 from app.agent.trip_agent import SavedTrip, TripAgent
+from app.checks.cost_estimator import CostEstimator
+from app.checks.country_costs import COSTS
 from app.core.config import Settings
 from app.core.logging import LoggingConfigurator
+from app.models.plan import DayDraft
+from app.services.trip_lock import TripLock
+from app.services.trip_runs import TripRuns
+from app.services.trip_view_maker import TripViewMaker
 from app.storage.database import Database
 from app.storage.errors import NOT_SET_UP, UNREACHABLE, DatabaseError
 from app.storage.migrator import Migrator
 from scripts.plan_trip import open_storage
 from scripts.setup_database import set_up
 from tests.helpers.database import make_schema
+from tests.helpers.gate import Gate
 from tests.helpers.saved_trips import assert_same_state, load_old_trip, make_full_state
 from tests.helpers.trip_data import (
     BROKEN,
@@ -226,6 +233,33 @@ def test_deleted_trip_leaves_nothing_in_any_table(database_url: SecretStr) -> No
     run(delete(deleted))
     assert find_tables_with(database_url, deleted) == set()
     assert find_tables_with(database_url, other) == everywhere
+
+
+def test_trip_deleted_after_the_browser_left_leaves_nothing(
+    database_url: SecretStr, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Delete is refused during the step, so the step cannot save something afterwards."""
+
+    async def work() -> str:
+        gate = Gate(monkeypatch, DayDraft)
+        async with Database(database_url) as database:
+            agent, lock = await make_agent(TripWorld(), database), TripLock()
+            runs = TripRuns(agent, lock, TripViewMaker(CostEstimator(COSTS)))
+            trip_id = await start_trip(agent)
+            question = (await runs.read(trip_id)).question
+            with await runs.reply(trip_id, question.id, CONFIRM):
+                await gate.reached.wait()
+            with pytest.raises(TripBusyError):
+                await runs.delete(trip_id)
+            gate.is_open.set()
+            async with asyncio.timeout(10):
+                while lock.is_held(trip_id):
+                    await asyncio.sleep(0.01)
+            await runs.delete(trip_id)
+            await runs.close()
+            return trip_id
+
+    assert find_tables_with(database_url, run(work())) == set()
 
 
 # When PostgreSQL is down

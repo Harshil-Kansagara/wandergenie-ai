@@ -241,6 +241,11 @@ class TripAgent:
             new_fields=new_fields,
         )
 
+    async def correct_list(self, trip_id: str) -> None:
+        """Save the status in the list, after a run was closed early."""
+        saved = await self.read(trip_id)
+        await self._update_list(saved, saved.status)
+
     async def delete(self, trip_id: str) -> None:
         """Delete everything about a trip, also if it cannot be read any more.
 
@@ -311,8 +316,7 @@ class TripAgent:
                     )
                     started = monotonic()  # the caller may have been slow with the last step
 
-        saved = await self.read(trip_id)
-        await self._update_list(saved, saved.status)
+        await self.correct_list(trip_id)
 
     def _config(self, trip_id: str) -> RunnableConfig:
         return {"configurable": {"thread_id": trip_id}}

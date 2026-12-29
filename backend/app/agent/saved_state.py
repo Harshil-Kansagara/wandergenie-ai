@@ -22,7 +22,7 @@ def find_new_fields(values: Mapping[str, Any]) -> dict[str, Any]:
 
     Every field that we add to TripState must be here. Any other missing field is an error.
     """
-    added_later = {"start_at": "understand"}
+    added_later = {"start_at": "understand", "edit": None, "edit_notes": []}
     return {name: value for name, value in added_later.items() if name not in values}
 
 

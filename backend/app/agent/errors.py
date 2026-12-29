@@ -10,5 +10,9 @@ class UnexpectedReplyError(Exception):
     """The trip is not waiting for this reply. The message may be shown to the user."""
 
 
+class CannotEditError(Exception):
+    """The trip is not finished, or nothing was asked. The message may be shown to the user."""
+
+
 class CannotResumeError(Exception):
     """The trip did not stop halfway. The message may be shown to the user."""

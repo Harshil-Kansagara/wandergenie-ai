@@ -6,6 +6,9 @@ from typing import Any
 
 from app.agent.day_planner import DayPlanner
 from app.agent.day_prompt_writer import DayPromptWriter
+from app.agent.edit_reader import EditReader
+from app.agent.edit_rules import EditRules
+from app.agent.edit_steps import EditSteps
 from app.agent.place_picker import PlacePicker
 from app.agent.plan_repairer import PlanRepairer
 from app.agent.request_reader import RequestReader
@@ -24,6 +27,7 @@ from app.llm.fake_chat_model import FakeChatModel
 from app.llm.structured_model import StructuredModel
 from app.models.conversation import DetailsReply, PlaceReply
 from app.models.daily_weather import DailyWeather
+from app.models.edit import EditRequest
 from app.models.location import Location
 from app.models.place import Place
 from app.models.trip import TripRequest
@@ -56,6 +60,11 @@ def understood(**changes: Any) -> str:
         "diet": [],
     }
     return json.dumps(dict.fromkeys(TripRequest.model_fields) | request | changes)
+
+
+def edit(kind: str, **changes: Any) -> str:
+    """What the model reads in the words about a change."""
+    return json.dumps(dict.fromkeys(EditRequest.model_fields) | {"kind": kind} | changes)
 
 
 def stop_ids(day: int, errors: int = 0) -> list[str]:
@@ -107,6 +116,7 @@ class TripWorld:
         understand: list[str | Exception] | None = None,
         drafts: list[str | Exception] | None = None,
         repairs: list[str | Exception] | None = None,
+        edits: list[str | Exception] | None = None,
         places_fail: bool = False,
         weather_fails: bool = False,
     ) -> None:
@@ -115,6 +125,7 @@ class TripWorld:
                 "TripRequest": understand or [understood()],
                 "DayDraft": drafts or [day(1), day(2)],
                 "DayRepair": repairs or [BROKEN],
+                "EditRequest": edits or [BROKEN],
             }
         )
         self.places = PlacesForTest(places_fail)
@@ -134,6 +145,9 @@ class TripWorld:
             planner=planner,
             checker=checker,
             repairer=PlanRepairer(planner, checker, estimator),
+            edit_steps=EditSteps(
+                EditReader(model, lambda: START), EditRules(lambda: START), now=lambda: NOW
+            ),
             now=lambda: NOW,
         )
 

@@ -1,11 +1,13 @@
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 
 from app.enums.diet import Diet
+from app.enums.edit_kind import EditKind
 from app.enums.failure_reason import FailureReason
 from app.enums.pace import Pace
 from app.models.call_record import CallRecord
 from app.models.conversation import DetailsReply, PlaceReply, Question
 from app.models.daily_weather import DailyWeather
+from app.models.edit import Edit, EditRequest
 from app.models.location import BoundingBox, Location
 from app.models.place import Place
 from app.models.plan import DayPlan, Problem, Stop
@@ -37,5 +39,8 @@ def make_serializer() -> JsonPlusSerializer:
             DetailsReply,
             PlaceReply,
             TripFailure,
+            EditKind,
+            EditRequest,
+            Edit,
         ]
     )

@@ -11,7 +11,7 @@ from app.agent.serializer import make_serializer
 from app.agent.trip_agent import TripAgent
 from app.core.logging import LocalFormatter
 from app.storage.trip_store import InMemoryTripStore
-from tests.helpers.trip_data import CONFIRM, TripWorld, day, understood
+from tests.helpers.trip_data import BROKEN, CONFIRM, TripWorld, day, edit, understood
 
 WORDS = "my private words"
 
@@ -22,13 +22,15 @@ def logs(caplog: pytest.LogCaptureFixture) -> pytest.LogCaptureFixture:
     return caplog
 
 
-def plan(world: TripWorld) -> str:
-    """Plan a whole trip, and return its ID."""
+def plan(world: TripWorld, *changes: str) -> str:
+    """Plan a whole trip, ask for these changes, and return its ID."""
 
     async def run() -> str:
         agent = TripAgent(world.graph, InMemorySaver(serde=make_serializer()), InMemoryTripStore())
         steps = [step async for step in agent.start(WORDS)]
         steps += [step async for step in agent.reply(steps[0].trip_id, CONFIRM)]
+        for words in changes:
+            steps += [step async for step in agent.edit(steps[0].trip_id, words)]
         return steps[0].trip_id
 
     return asyncio.run(run())
@@ -119,4 +121,17 @@ def test_logs_contain_nothing_the_user_or_the_model_wrote(logs: pytest.LogCaptur
     text = "\n".join(LocalFormatter().format(r) for r in logs.records if r.name.startswith("app"))
     assert "Plan checked" in text
     for private in (WORDS, "Goa", "Jain", "old forts", "90000", "Quiet", "invented"):
+        assert private not in text
+
+
+def test_logs_never_contain_the_words_or_food_needs_of_an_edit(
+    logs: pytest.LogCaptureFixture,
+) -> None:
+    refused = edit("destination", wish="Secret Beach")
+    diet = edit("diet", diet=["halal"], other_diet="peanut allergy")
+    world = TripWorld(edits=[refused, "peanut, not JSON", BROKEN, diet])
+    plan(world, "my private change", "again", "my private change")
+    text = "\n".join(LocalFormatter().format(r) for r in logs.records)  # of every library too
+    assert text.count("node=read_edit") == 3
+    for private in ("private change", "halal", "peanut", "Secret Beach"):
         assert private not in text

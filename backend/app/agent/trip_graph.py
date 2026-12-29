@@ -1,6 +1,6 @@
 import logging
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any, Literal
 
 from langchain_core.messages import AIMessage, HumanMessage
@@ -10,6 +10,8 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command, interrupt
 
 from app.agent.day_planner import DayPlanner
+from app.agent.edit_steps import EditSteps
+from app.agent.failure_text import make_failure
 from app.agent.plan_repairer import PlanRepairer
 from app.agent.request_reader import RequestReader
 from app.agent.routing import (
@@ -27,7 +29,7 @@ from app.checks.plan_context import PlanContext
 from app.llm.errors import ModelCallError
 from app.models.conversation import DetailsReply, PlaceReply, Question
 from app.models.plan import Problem
-from app.models.trip_failure import StartStep, TripFailure
+from app.models.trip_failure import TripFailure
 from app.travel.errors import TravelDataError
 from app.travel.place_source import PlaceSource
 from app.travel.weather_source import WeatherSource, pick_days
@@ -51,6 +53,7 @@ class TripGraph:
         planner: DayPlanner,
         checker: PlanChecker,
         repairer: PlanRepairer,
+        edit_steps: EditSteps,
         now: Callable[[], datetime],
     ) -> None:
         """now: the time with a time zone."""
@@ -61,6 +64,7 @@ class TripGraph:
         self._planner = planner
         self._checker = checker
         self._repairer = repairer
+        self._edit_steps = edit_steps
         self._now = now
 
     def build(self, checkpointer: BaseCheckpointSaver) -> CompiledStateGraph:
@@ -78,6 +82,7 @@ class TripGraph:
         graph.add_node("draft_day", self._draft_day)
         graph.add_node("check", self._check)
         graph.add_node("repair", self._repair)
+        graph.add_node("read_edit", self._edit_steps.read)
 
         graph.add_conditional_edges(
             START,
@@ -87,6 +92,7 @@ class TripGraph:
                 "get_travel_data": "get_travel_data",
                 "draft_day": "draft_day",
                 "check": "check",
+                "read_edit": "read_edit",
             },
         )
 
@@ -134,6 +140,8 @@ class TripGraph:
 
         graph.add_edge("repair", "check")
 
+        graph.add_edge("read_edit", END)
+
         return graph.compile(checkpointer=checkpointer)
 
     async def _understand(self, state: TripState) -> dict[str, Any]:
@@ -147,7 +155,10 @@ class TripGraph:
         try:
             result = await self._reader.read(state["conversation"], state["request"])
         except ModelCallError as error:
-            return {"failure": self._stop_at("understand", error), "calls": [error.record]}
+            return {
+                "failure": make_failure("understand", error, self._now()),
+                "calls": [error.record],
+            }
 
         question = self._questions.find_missing(result.value, already_asked)
 
@@ -305,7 +316,7 @@ class TripGraph:
             planned = await self._planner.draft(day_number, context)
         except ModelCallError as error:
             return {
-                "failure": self._stop_at("draft_day", error),
+                "failure": make_failure("draft_day", error, self._now()),
                 "calls": [error.record],
             }
 
@@ -342,20 +353,16 @@ class TripGraph:
             max_days=remaining,
         )
 
+        # A failed repair continues with the check, which costs nothing and knows the limits.
+        failure = result.failure and make_failure("check", result.failure, self._now())
+
         return {
             "days": result.days,
             "repairs": state["repairs"] + 1,
             "last_repair_helped": result.helped,
             "calls": result.calls,
-            # The check costs nothing, and it decides if more repairs are allowed.
-            "failure": self._stop_at("check", result.failure) if result.failure else None,
+            "failure": failure,
         }
-
-    def _stop_at(self, step: StartStep, error: ModelCallError) -> TripFailure:
-        """Say where to continue, and when if the provider asked us to wait."""
-        wait = error.retry_after
-        retry_at = None if wait is None else self._now() + timedelta(seconds=wait)
-        return TripFailure(message=str(error), step=step, retry_at=retry_at)
 
     def _log_check(self, problems: list[Problem]) -> None:
         failed = [problem.check for problem in problems if problem.severity == "error"]

@@ -12,9 +12,11 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from app.agent.serializer import make_serializer
 from app.agent.state import TripState
 from app.enums.diet import Diet
+from app.enums.edit_kind import EditKind
 from app.enums.failure_reason import FailureReason
 from app.enums.pace import Pace
 from app.models.call_record import CallRecord
+from app.models.edit import Edit, EditRequest
 from app.models.plan import DayPlan
 from app.models.trip import TripRequest
 from app.models.trip_failure import TripFailure
@@ -43,6 +45,11 @@ def make_full_state() -> TripState:
         first_errors=[make_problem("error")],
         calls=[record],
         failure=make_failure(retry_at=NOW),
+        edit=Edit(
+            words="vegan now",
+            request=EditRequest(kind=EditKind.DIET, diet={Diet.VEGAN}, start_date=START),
+        ),
+        edit_notes=["Your food needs have changed."],
     )
 
 
@@ -58,6 +65,9 @@ def assert_same_state(loaded: TripState, state: TripState) -> None:
     assert type(loaded["failure"]) is TripFailure
     assert type(loaded["failure"].retry_at) is datetime
     assert loaded["failure"].retry_at.tzinfo is not None
+    assert type(loaded["edit"].request) is EditRequest
+    assert type(loaded["edit"].request.kind) is EditKind
+    assert [type(diet) for diet in loaded["edit"].request.diet] == [Diet]
 
 
 async def load_old_trip(name: str, checkpointer: BaseCheckpointSaver, trip_id: str) -> None:

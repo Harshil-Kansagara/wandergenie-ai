@@ -1,7 +1,15 @@
 import math
-from datetime import datetime
+from datetime import datetime, timedelta
 
-from app.models.trip_failure import TripFailure
+from app.llm.errors import ModelCallError
+from app.models.trip_failure import StartStep, TripFailure
+
+
+def make_failure(step: StartStep, error: ModelCallError, now: datetime) -> TripFailure:
+    """Say where to continue, and when if the provider asked us to wait."""
+    wait = error.retry_after
+    retry_at = None if wait is None else now + timedelta(seconds=wait)
+    return TripFailure(message=str(error), step=step, retry_at=retry_at)
 
 
 def write_failure(failure: TripFailure, now: datetime, is_saved: bool) -> str:

@@ -9,13 +9,19 @@ from langchain_core.messages import HumanMessage
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.types import Command
 
-from app.agent.errors import CannotResumeError, TripNotFoundError, UnexpectedReplyError
+from app.agent.errors import (
+    CannotEditError,
+    CannotResumeError,
+    TripNotFoundError,
+    UnexpectedReplyError,
+)
 from app.agent.saved_state import check_state, find_new_fields
 from app.agent.state import TripState
 from app.agent.trip_graph import TripGraph
 from app.agent.trip_title import write_title
 from app.enums.trip_status import TripStatus
 from app.models.conversation import DetailsReply, PlaceReply, Question
+from app.models.edit import Edit
 from app.models.trip import TripRequest
 from app.models.trip_failure import TripFailure
 from app.storage.trip_store import TripStore
@@ -86,6 +92,8 @@ class TripAgent:
             "last_repair_helped": None,
             "calls": [],
             "failure": None,
+            "edit": None,
+            "edit_notes": [],
         }
 
         # Before the first step is saved, so that every saved trip is in the list.
@@ -115,6 +123,30 @@ class TripAgent:
             raise UnexpectedReplyError("Please confirm the trip, or say what to change.")
 
         async for step in self._continue(saved, Command(resume=reply, update=saved.new_fields)):
+            yield step
+
+    async def edit(self, trip_id: str, words: str) -> AsyncIterator[TripStep]:
+        """Change one part of a finished plan. What was changed or refused is in edit_notes.
+
+        Replaces an earlier edit that stopped halfway. Raises TripNotFoundError, or
+        CannotEditError if the trip is not finished. The trip does not change then.
+        """
+        saved = await self.read(trip_id)
+        if saved.question is not None:
+            raise CannotEditError("This trip is waiting for your answer. Please answer it first.")
+        # When only an edit stopped, the plan itself is finished.
+        if saved.is_unfinished and saved.state["edit"] is None:
+            raise CannotEditError("This trip is not finished yet. Please continue it first.")
+        if not words.strip():
+            raise CannotEditError("Please say what you want to change.")
+
+        changes = {
+            "start_at": "read_edit",
+            "edit": Edit(words=words.strip()),
+            "edit_notes": [],
+            "failure": None,
+        }
+        async for step in self._continue(saved, saved.new_fields | changes):
             yield step
 
     async def resume(self, trip_id: str) -> AsyncIterator[TripStep]:
@@ -195,8 +227,9 @@ class TripAgent:
         changes: dict[str, Any] = {
             "start_at": failure.step,
             "failure": None,
-            "last_repair_helped": None,  # the round that failed says nothing about the next one
         }
+        if failure.step == "check":
+            changes["last_repair_helped"] = None  # the round that failed was not a real try
         if failure.step == "draft_day":
             changes["first_errors"] = None  # they were about only a part of the plan
         return changes

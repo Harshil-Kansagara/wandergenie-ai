@@ -5,6 +5,7 @@ from pydantic import BaseModel, ValidationError
 
 from app.enums.pace import Pace
 from app.llm.answer_schema import make_strict_schema, parse_answer
+from app.models.edit import EditRequest
 from app.models.plan import DayPlan, Stop
 from app.models.trip import TripRequest
 
@@ -20,7 +21,7 @@ def find_parts(schema: Any) -> list[dict[str, Any]]:
     return [schema, *(part for value in schema.values() for part in find_parts(value))]
 
 
-@pytest.mark.parametrize("answer_type", [TripRequest, DayPlan, Stop])
+@pytest.mark.parametrize("answer_type", [TripRequest, DayPlan, Stop, EditRequest])
 def test_every_object_follows_the_rules_of_strict_mode(answer_type: type[BaseModel]) -> None:
     parts = find_parts(make_strict_schema(answer_type))
     objects = [part for part in parts if part.get("type") == "object"]

@@ -2,6 +2,7 @@ import math
 
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 
+from app.agent.clean_text import clean_text
 from app.agent.prompts import DRAFT, REPAIR, write_date
 from app.agent.short_ids import write_short_ids
 from app.checks.cost_estimator import CostEstimator
@@ -47,7 +48,7 @@ class DayPromptWriter:
         parts = [
             self._describe(day_number, places, context, show_free=save_money),
             f"The day now:\n{self._write_stops(day, places, context)}",
-            "Problems:\n" + "\n".join(f"- {self._clean(p.message)}" for p in problems),
+            "Problems:\n" + "\n".join(f"- {clean_text(p.message)}" for p in problems),
         ]
         return [
             SystemMessage(REPAIR.format(low=low, high=max(high, stops), stops=stops)),
@@ -67,7 +68,7 @@ class DayPromptWriter:
         request = context.request
         diets = sorted(diet.replace("_", " ") for diet in request.diet or ())
         if request.other_diet:
-            diets.append(self._clean(request.other_diet))
+            diets.append(clean_text(request.other_diet))
         travellers = f"{request.travellers} travellers" if request.travellers else "size unknown"
         lines = [
             f"Day {day_number} of {request.days}: {write_date(request.date_of(day_number))}.",
@@ -112,10 +113,10 @@ class DayPromptWriter:
                 notes.append("free entry")
             columns = [
                 short_ids[place.id],
-                self._clean(place.name)[:MAX_NAME],
+                clean_text(place.name)[:MAX_NAME],
                 place.kind,
                 f"{east}, {north}",
-                self._clean(place.opening_hours or "unknown")[:MAX_HOURS],
+                clean_text(place.opening_hours or "unknown")[:MAX_HOURS],
                 ", ".join(notes),
             ]
             lines.append(" | ".join(columns))
@@ -126,12 +127,8 @@ class DayPromptWriter:
         lines: list[str] = []
         for stop in day.stops:
             place = context.places.get(stop.place_id)
-            name = self._clean(place.name)[:MAX_NAME] if place else "Unknown place"
+            name = clean_text(place.name)[:MAX_NAME] if place else "Unknown place"
             # A place that is closed that day, for example, is no longer on offer.
             shown = short_ids.get(stop.place_id, f"{name} (not in the list)")
             lines.append(f"- {shown} from {stop.start:%H:%M} to {stop.end:%H:%M}")
         return "\n".join(lines) or "- no stops"
-
-    def _clean(self, text: str) -> str:
-        """Keep text from outside on one line and in one column, so it cannot look like ours."""
-        return " ".join(text.replace("|", " ").split())

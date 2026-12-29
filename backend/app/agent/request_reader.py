@@ -1,15 +1,14 @@
 from collections.abc import Callable
 from dataclasses import replace
-from datetime import date, timedelta
+from datetime import date
 
 from langchain_core.messages import BaseMessage, SystemMessage
 
-from app.agent.prompts import UNDERSTAND, write_date
+from app.agent.calendar_text import write_calendar
+from app.agent.prompts import UNDERSTAND
 from app.llm.model_result import ModelResult
 from app.llm.structured_model import StructuredModel
 from app.models.trip import TripRequest
-
-MONDAY, SATURDAY = 0, 5
 
 
 class RequestReader:
@@ -26,21 +25,9 @@ class RequestReader:
 
         Raises ModelCallError if the model gives no usable answer.
         """
-        instructions = SystemMessage(self._write_instructions())
+        instructions = SystemMessage(UNDERSTAND.format(**write_calendar(self._today())))
         result = await self._model.ask([instructions, *conversation], TripRequest)
         return replace(result, value=self._merge(earlier, result.value))
-
-    def _write_instructions(self) -> str:
-        today = self._today()
-        coming_days = [today + timedelta(days=number) for number in range(1, 8)]
-        weekend = next(day for day in coming_days if day.weekday() == SATURDAY)
-        next_week = next(day for day in coming_days if day.weekday() == MONDAY)
-        return UNDERSTAND.format(
-            today=write_date(today),
-            coming_days=", ".join(write_date(day) for day in coming_days),
-            weekend=write_date(weekend),
-            next_week=write_date(next_week),
-        )
 
     def _merge(self, earlier: TripRequest, new: TripRequest) -> TripRequest:
         """Code does this and not the model, because it could forget a detail."""

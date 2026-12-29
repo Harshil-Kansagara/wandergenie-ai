@@ -7,9 +7,15 @@ import httpx
 import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 
-from app.agent.errors import CannotResumeError, TripNotFoundError, UnexpectedReplyError
+from app.agent.errors import (
+    CannotEditError,
+    CannotResumeError,
+    TripNotFoundError,
+    UnexpectedReplyError,
+)
 from app.agent.serializer import make_serializer
 from app.agent.trip_agent import SavedTrip, TripAgent, TripStep
+from app.enums.edit_kind import EditKind
 from app.models.conversation import DetailsReply, PlaceReply
 from app.storage.errors import DatabaseError
 from app.storage.trip_store import InMemoryTripStore
@@ -23,6 +29,7 @@ from tests.helpers.trip_data import (
     TripWorld,
     call_types,
     day,
+    edit,
     planned,
     stop_ids,
     understood,
@@ -82,6 +89,20 @@ def stop_after(agent: TripAgent, trip_id: str, node: str) -> None:
                 await steps.aclose()
 
     asyncio.run(run())
+
+
+def change(agent: TripAgent, trip_id: str, words: str = "make day 2 cheaper") -> list[TripStep]:
+    async def run() -> list[TripStep]:
+        return [step async for step in agent.edit(trip_id, words)]
+
+    return asyncio.run(run())
+
+
+def finish(agent: TripAgent) -> str:
+    """Plan a trip, and return its ID."""
+    trip_id = start(agent)[0].trip_id
+    reply(agent, trip_id, CONFIRM)
+    return trip_id
 
 
 def read(agent: TripAgent, trip_id: str) -> SavedTrip:
@@ -420,3 +441,108 @@ def test_delete_that_stopped_halfway_can_be_repeated(monkeypatch: pytest.MonkeyP
             asyncio.run(agent.delete(trip_id))
     asyncio.run(agent.delete(trip_id))
     assert asyncio.run(store.find([trip_id])) == []
+
+
+# Changing a finished plan
+
+CHEAPER = edit("days", days=[2], cheaper=True)
+
+
+def test_edit_is_read_and_the_plan_stays() -> None:
+    agent = make_agent(TripWorld(edits=[CHEAPER]))
+    trip_id = finish(agent)
+    before = read(agent, trip_id).state
+    assert nodes(change(agent, trip_id, " make day 2 cheaper ")) == ["read_edit"]
+
+    state = read(agent, trip_id).state
+    assert state["edit"].words == "make day 2 cheaper"
+    assert (state["edit"].request.kind, state["edit"].request.days) == (EditKind.DAYS, [2])
+    assert call_types(state) == [*call_types(before), "EditRequest"]
+    changed = {"edit", "calls", "start_at"}
+    assert {name for name in before if state[name] != before[name]} == changed
+
+
+def test_impossible_edit_is_explained_and_changes_nothing() -> None:
+    store = InMemoryTripStore()
+    agent = make_agent(
+        TripWorld(edits=[edit("days", days=[5], cheaper=True), CHEAPER]), store=store
+    )
+    trip_id = finish(agent)
+    before = read(agent, trip_id).state
+    change(agent, trip_id, "make day 5 cheaper")
+
+    state = read(agent, trip_id).state
+    assert (state["days"], state["request"], state["edit"]) == (
+        before["days"],
+        before["request"],
+        None,
+    )
+    assert state["edit_notes"] == ["This trip has 2 days, so there is no day 5."]
+    assert find(store, trip_id)[1] == "finished"
+
+    change(agent, trip_id)
+    assert read(agent, trip_id).state["edit_notes"] == []  # the old note is gone
+
+
+def test_edit_that_failed_can_be_continued() -> None:
+    agent = make_agent(TripWorld(edits=[BROKEN, BROKEN, CHEAPER]))
+    trip_id = finish(agent)
+    before = read(agent, trip_id).state
+    change(agent, trip_id)
+    stopped = read(agent, trip_id)
+    assert (stopped.is_unfinished, stopped.state["days"]) == (True, before["days"])
+
+    assert nodes(resume(agent, trip_id)) == ["read_edit"]
+    trip = read(agent, trip_id)
+    assert trip.state["edit"].request.days == [2]
+    assert not trip.is_unfinished
+
+
+def test_new_edit_replaces_one_that_failed() -> None:
+    """Otherwise the user would have to wait for a change they no longer want."""
+    agent = make_agent(TripWorld(edits=[BROKEN, BROKEN, edit("budget", budget_inr=3000)]))
+    trip_id = finish(agent)
+    change(agent, trip_id, "make day 2 cheaper")
+    change(agent, trip_id, "the budget is 3000")
+    trip = read(agent, trip_id)
+    assert trip.state["edit"].words == "the budget is 3000"
+    assert trip.state["failure"] is None
+
+
+def test_only_a_finished_trip_can_be_edited() -> None:
+    world = TripWorld(drafts=[day(1), BROKEN])
+    agent = make_agent(world)
+    with pytest.raises(TripNotFoundError):
+        change(agent, "unknown")
+
+    trip_id = start(agent)[0].trip_id
+    waiting = read(agent, trip_id)
+    with pytest.raises(CannotEditError, match="answer it first"):
+        change(agent, trip_id)
+    assert read(agent, trip_id) == waiting
+
+    reply(agent, trip_id, CONFIRM)  # fails on day 2
+    unfinished = read(agent, trip_id)
+    with pytest.raises(CannotEditError, match="continue it first"):
+        change(agent, trip_id)
+    assert read(agent, trip_id) == unfinished
+    assert "EditRequest" not in call_types(unfinished.state)
+
+
+def test_empty_edit_costs_no_model_call() -> None:
+    agent = make_agent(TripWorld())
+    trip_id = finish(agent)
+    before = read(agent, trip_id)
+    with pytest.raises(CannotEditError, match="what you want to change"):
+        change(agent, trip_id, "  ")
+    assert read(agent, trip_id) == before
+
+
+def test_reply_and_resume_do_not_fit_an_edited_trip() -> None:
+    agent = make_agent(TripWorld(edits=[edit("several")]))
+    trip_id = finish(agent)
+    change(agent, trip_id)
+    with pytest.raises(UnexpectedReplyError):
+        reply(agent, trip_id, CONFIRM)
+    with pytest.raises(CannotResumeError):
+        resume(agent, trip_id)

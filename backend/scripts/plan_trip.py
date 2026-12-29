@@ -19,6 +19,9 @@ from langgraph.checkpoint.memory import InMemorySaver
 
 from app.agent.day_planner import DayPlanner
 from app.agent.day_prompt_writer import DayPromptWriter
+from app.agent.edit_reader import EditReader
+from app.agent.edit_rules import EditRules
+from app.agent.edit_steps import EditSteps
 from app.agent.failure_text import write_failure
 from app.agent.place_picker import PlacePicker
 from app.agent.plan_repairer import PlanRepairer
@@ -85,6 +88,9 @@ def create_agent(
             BudgetCheck(estimator),
         ]
     )
+    edit_steps = EditSteps(
+        EditReader(model, date.today), EditRules(date.today), now=lambda: datetime.now(UTC)
+    )
     graph = TripGraph(
         reader=RequestReader(model, today=date.today),
         questions=TripQuestions(date.today, estimator),
@@ -93,6 +99,7 @@ def create_agent(
         planner=planner,
         checker=checker,
         repairer=PlanRepairer(planner, checker, estimator),
+        edit_steps=edit_steps,
         now=lambda: datetime.now(UTC),
     )
     return TripAgent(graph, InMemorySaver(serde=make_serializer()), InMemoryTripStore())

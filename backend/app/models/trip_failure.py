@@ -3,8 +3,9 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-# The steps where a run can begin: a new trip at the first one, and a trip that stopped at any.
-StartStep = Literal["understand", "get_travel_data", "draft_day", "check"]
+# The steps where a run can begin: a new trip at the first one, an edit at the last one, and a trip
+# that stopped at any.
+StartStep = Literal["understand", "get_travel_data", "draft_day", "check", "read_edit"]
 
 
 class TripFailure(BaseModel):

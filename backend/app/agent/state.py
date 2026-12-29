@@ -6,6 +6,7 @@ from langgraph.graph import add_messages
 
 from app.models.call_record import CallRecord
 from app.models.daily_weather import DailyWeather
+from app.models.edit import Edit
 from app.models.location import Location
 from app.models.place import Place
 from app.models.plan import DayPlan, Problem
@@ -43,3 +44,8 @@ class TripState(TypedDict):
 
     calls: Annotated[list[CallRecord], operator.add]
     failure: TripFailure | None
+
+    # The change the user asked for, until it is finished or refused.
+    edit: Edit | None
+    # What the user should know about the last change.
+    edit_notes: list[str]

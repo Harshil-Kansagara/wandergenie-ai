@@ -9,9 +9,9 @@ import sys
 
 import httpx
 
-from app.core.application import HTTP_TIMEOUT_SECONDS
 from app.core.cache import CacheFactory
 from app.core.config import get_settings
+from app.core.trip_agent_factory import HTTP_TIMEOUT_SECONDS
 from app.enums.diet import Diet
 from app.models.place import Place
 from app.travel.errors import TravelDataError

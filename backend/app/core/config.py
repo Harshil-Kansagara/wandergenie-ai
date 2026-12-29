@@ -22,6 +22,8 @@ class Settings(BaseSettings):
 
     # The provider and the model, such as groq:openai/gpt-oss-120b. PROFILES lists them all.
     model: str = "fake"
+    # How long MODEL=fake waits before each answer.
+    sample_seconds: float = 1
     groq_api_key: SecretStr | None = None
     openai_api_key: SecretStr | None = None
     ollama_base_url: str = "http://localhost:11434"

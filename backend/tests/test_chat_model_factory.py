@@ -2,11 +2,9 @@ import pytest
 from pydantic import SecretStr
 
 from app.core.config import Settings
-from app.llm.answer_schema import parse_answer
-from app.llm.chat_model_factory import FAKE_ANSWERS, ChatModelFactory
-from app.llm.fake_chat_model import FakeChatModel
+from app.llm.chat_model_factory import ChatModelFactory
 from app.llm.model_profile import PROFILES, find_profile
-from app.models.trip_reading import TripReading
+from app.sample.goa_model import GoaChatModel
 
 KEY = SecretStr("not-a-real-key")
 
@@ -16,11 +14,7 @@ def with_model(settings: Settings, model: str, **keys: SecretStr) -> Settings:
 
 
 def test_fake_is_the_default_and_needs_no_key(settings: Settings) -> None:
-    assert isinstance(ChatModelFactory(settings).create(), FakeChatModel)
-
-
-def test_fake_answer_is_valid() -> None:
-    assert parse_answer(FAKE_ANSWERS["TripReading"][0], TripReading).destination == "Goa"
+    assert isinstance(ChatModelFactory(settings).create(), GoaChatModel)
 
 
 def test_model_is_split_at_the_first_colon() -> None:

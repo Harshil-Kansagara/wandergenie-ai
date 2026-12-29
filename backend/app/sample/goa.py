@@ -1,16 +1,16 @@
 """A weekend in Goa for MODEL=fake, so that a whole trip can be planned without a key or network.
 
 The places are real, from Geoapify and OpenStreetMap (© OpenStreetMap contributors, ODbL),
-recorded in December 2026. The weather and the answers are invented.
+recorded in December 2026. The weather is invented, and so are the answers in goa_model.py.
 """
 
-import json
 from datetime import date, timedelta
 
 from app.enums.diet import Diet
 from app.models.daily_weather import DailyWeather
 from app.models.location import BoundingBox, Location
 from app.models.place import Place
+from app.travel.weather_source import WeatherSource
 
 SATURDAY = 5
 
@@ -128,72 +128,14 @@ def find_weekend(today: date) -> date:
     return today + timedelta(days=(SATURDAY - today.weekday() - 1) % 7 + 1)
 
 
-def make_weather(today: date) -> list[DailyWeather]:
-    saturday = find_weekend(today)
-    return [
-        DailyWeather(date=saturday, min_celsius=21, max_celsius=32, rain_mm=0),
-        DailyWeather(date=saturday + timedelta(days=1), min_celsius=22, max_celsius=31, rain_mm=1),
-    ]
+class SampleWeatherSource(WeatherSource):
+    """Invented weather for every day, so that a trip still has it weeks later."""
 
-
-def make_answers(today: date) -> dict[str, list[str]]:
-    """Return the answers of the model, whatever the user types.
-
-    The first one has no budget, so that there is a question. The first day has lunch at Grumps,
-    which opens at 19:00, so that there is a repair.
-    """
-    request = {
-        "destination": "Goa",
-        "start_date": find_weekend(today).isoformat(),
-        "days": 2,
-        "travellers": 2,
-        "add_diet": ["vegetarian"],
-        "interests": ["history", "beaches"],
-    }
-    morning = [
-        (FORT, "09:00", "10:30", "A riverside fort for a group that likes history."),
-        (VIEWPOINT, "11:00", "12:00", "A look over the city between two longer visits."),
-    ]
-    beach = (BAGA_BEACH, "15:00", "17:30", "A free afternoon on the beach.")
-    second_day = [
-        (OLD_GOA, "09:00", "11:00", "The historic centre, for the group's main interest."),
-        (CHAPEL, "11:15", "12:00", "A short visit close to Old Goa."),
-        (ANVEET, "13:00", "14:00", "A meal that fits the group's vegetarian diet."),
-        (BRAGANZA_HOUSE, "15:00", "16:30", "A historic house, now a museum."),
-        (CAJI_SQUARE, "19:00", "20:00", "A meal that fits the group's vegetarian diet."),
-    ]
-    return {
-        "TripReading": [json.dumps(request), json.dumps(request | {"budget_inr": 15_000})],
-        "DayDraft": [
-            _write_day(
-                *morning,
-                (GRUMPS, "13:00", "14:00", "A meal that fits the group's vegetarian diet."),
-                beach,
-                (GRATITUDE, "19:00", "20:00", "It has vegan and vegetarian food."),
-            ),
-            _write_day(*second_day),
-        ],
-        "EditRequest": [json.dumps({"kind": "days", "days": [2], "wish": "start later"})],
-        "DayEdit": [
-            _write_day(
-                (OLD_GOA, "10:00", "12:00", "The historic centre, for the group's main interest."),
-                (CHAPEL, "12:15", "12:45", "A short visit close to Old Goa."),
-                (ANVEET, "13:30", "14:30", "A meal that fits the group's vegetarian diet."),
-                (BRAGANZA_HOUSE, "15:30", "16:45", "A historic house, now a museum."),
-                (CAJI_SQUARE, "19:00", "20:00", "A meal that fits the group's vegetarian diet."),
-            )
-        ],
-        "DayRepair": [
-            _write_day(
-                *morning,
-                (GRATITUDE, "13:00", "14:00", "It has vegan and vegetarian food."),
-                beach,
-                (GRUMPS, "19:00", "20:00", "A meal that fits the group's vegetarian diet."),
-            )
-        ],
-    }
-
-
-def _write_day(*stops: tuple[str, str, str, str]) -> str:
-    names = ("place_id", "start", "end", "reason")
-    return json.dumps({"stops": [dict(zip(names, stop, strict=True)) for stop in stops]})
+    async def get_forecast(
+        self, location: Location, start_date: date, days: int
+    ) -> dict[date, DailyWeather | None]:
+        dates = [start_date + timedelta(days=number) for number in range(days)]
+        return {
+            day: DailyWeather(date=day, min_celsius=21, max_celsius=32, rain_mm=number % 2)
+            for number, day in enumerate(dates)
+        }

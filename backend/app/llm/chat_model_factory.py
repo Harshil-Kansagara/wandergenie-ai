@@ -1,3 +1,5 @@
+from datetime import date
+
 import httpx
 from langchain_core.language_models import BaseChatModel
 from langchain_groq import ChatGroq
@@ -6,16 +8,8 @@ from langchain_openai import ChatOpenAI
 from pydantic import SecretStr
 
 from app.core.config import Settings
-from app.llm.fake_chat_model import FakeChatModel
 from app.llm.model_profile import MAX_OUTPUT_TOKENS, OLLAMA_CONTEXT_TOKENS, find_profile
-
-# What MODEL=fake answers, for each type.
-FAKE_ANSWERS = {
-    "TripReading": [
-        '{"destination": "Goa", "start_date": null, "days": 3, "travellers": 2,'
-        ' "budget_inr": null, "add_diet": ["vegetarian"], "interests": null, "pace": null}'
-    ]
-}
+from app.sample.goa_model import GoaChatModel
 
 
 class ChatModelFactory:
@@ -44,7 +38,7 @@ class ChatModelFactory:
             case "ollama":
                 return self._create_ollama()
             case _:
-                return FakeChatModel(answers=FAKE_ANSWERS)
+                return GoaChatModel(today=date.today, seconds=self._settings.sample_seconds)
 
     def _create_groq(self) -> ChatGroq:
         return ChatGroq(

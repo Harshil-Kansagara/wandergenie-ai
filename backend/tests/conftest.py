@@ -35,7 +35,7 @@ def test_database_url() -> str:
 @pytest.fixture
 def settings() -> Settings:
     # _env_file=None keeps the developer's own .env out of the tests.
-    return Settings(_env_file=None, app_env="local", database_url=DATABASE_URL)
+    return Settings(_env_file=None, app_env="local", database_url=DATABASE_URL, sample_seconds=0)
 
 
 @pytest.fixture(scope="session")

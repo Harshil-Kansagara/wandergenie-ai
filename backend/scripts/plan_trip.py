@@ -16,57 +16,22 @@ from argparse import ArgumentParser
 from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
 
-import httpx
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import SecretStr
 
-from app.agent.day_planner import DayPlanner
-from app.agent.day_prompt_writer import DayPromptWriter
-from app.agent.edit_reader import EditReader
-from app.agent.edit_rules import EditRules
-from app.agent.edit_steps import EditSteps
 from app.agent.errors import CannotEditError, TripNotFoundError, UnreadableTripError
-from app.agent.place_picker import PlacePicker
-from app.agent.plan_changer import PlanChanger
-from app.agent.plan_repairer import PlanRepairer
-from app.agent.request_reader import RequestReader
 from app.agent.serializer import make_serializer
 from app.agent.state import TripState
 from app.agent.trip_agent import SavedTrip, TripAgent, TripStep
-from app.agent.trip_graph import TripGraph
-from app.agent.trip_questions import TripQuestions
-from app.agent.wish_rules import WishRules
-from app.checks.budget_check import BudgetCheck
-from app.checks.cost_estimator import CostEstimator
-from app.checks.country_costs import COSTS
-from app.checks.diet_check import DietCheck
-from app.checks.known_places_check import KnownPlacesCheck
-from app.checks.opening_hours_check import OpeningHoursCheck
-from app.checks.opening_hours_reader import OpeningHoursReader
-from app.checks.plan_checker import PlanChecker
-from app.checks.stop_count_check import StopCountCheck
-from app.checks.travel_time_check import TravelTimeCheck
-from app.checks.weather_check import WeatherCheck
-from app.core.application import HTTP_TIMEOUT_SECONDS
-from app.core.cache import CacheFactory
 from app.core.config import Settings, get_settings
 from app.core.logging import LoggingConfigurator
-from app.llm.chat_model_factory import ChatModelFactory
-from app.llm.fake_chat_model import FakeChatModel
-from app.llm.model_client import ModelClient
-from app.llm.structured_model import StructuredModel
+from app.core.trip_agent_factory import TripAgentFactory
 from app.models.conversation import DetailsReply, PlaceReply
 from app.storage.database import Database
 from app.storage.errors import DatabaseError
 from app.storage.trip_store import InMemoryTripStore, TripStore
-from app.travel.place_mapper import PlaceMapper
-from app.travel.place_ranker import PlaceRanker
-from app.travel.place_source import GeoapifyPlaceSource, InMemoryPlaceSource, PlaceSource
-from app.travel.weather_source import InMemoryWeatherSource, OpenMeteoWeatherSource, WeatherSource
-from scripts import goa_sample
 from scripts.trip_text import write_cost, write_plan, write_step, write_stop
 
 REQUEST = "A weekend in Goa for 2 vegetarians who like history and beaches"
@@ -118,67 +83,9 @@ async def open_storage(url: SecretStr, is_required: bool) -> AsyncIterator[Stora
         yield storage
 
 
-def create_agent(
-    model: StructuredModel,
-    place_source: PlaceSource,
-    weather_source: WeatherSource,
-    storage: Storage,
-) -> TripAgent:
-    """Connect the real classes."""
-    estimator, hours_reader = CostEstimator(COSTS), OpeningHoursReader()
-    planner = DayPlanner(model, PlacePicker(hours_reader, estimator), DayPromptWriter(estimator))
-    checker = PlanChecker(
-        [
-            KnownPlacesCheck(),
-            StopCountCheck(),
-            OpeningHoursCheck(hours_reader),
-            DietCheck(),
-            TravelTimeCheck(),
-            WeatherCheck(),
-            BudgetCheck(estimator),
-        ]
-    )
-    repairer = PlanRepairer(planner, checker, estimator)
-    edit_steps = EditSteps(
-        reader=EditReader(model, date.today),
-        rules=EditRules(date.today),
-        changer=PlanChanger(place_source, weather_source),
-        planner=planner,
-        wish_rules=WishRules(checker, estimator),
-        checker=checker,
-        repairer=repairer,
-        now=lambda: datetime.now(UTC),
-    )
-    graph = TripGraph(
-        reader=RequestReader(model, today=date.today),
-        questions=TripQuestions(date.today, estimator),
-        place_source=place_source,
-        weather_source=weather_source,
-        planner=planner,
-        checker=checker,
-        repairer=repairer,
-        edit_steps=edit_steps,
-        now=lambda: datetime.now(UTC),
-    )
-    return TripAgent(graph, storage.checkpointer, storage.store)
-
-
-def create_sample_agent(settings: Settings, storage: Storage) -> TripAgent:
-    """For MODEL=fake: prepared answers about the places in goa_sample."""
-    profile = ChatModelFactory(settings).profile
-    answers = goa_sample.make_answers(date.today())
-    return create_agent(
-        StructuredModel(ModelClient(FakeChatModel(answers=answers), profile), profile),
-        InMemoryPlaceSource({"goa": goa_sample.GOA}, {goa_sample.GOA.place_id: goa_sample.PLACES}),
-        InMemoryWeatherSource(goa_sample.make_weather(date.today())),
-        storage,
-    )
-
-
-def create_model(settings: Settings) -> StructuredModel:
+def create_agent_factory(settings: Settings) -> TripAgentFactory:
     try:
-        factory = ChatModelFactory(settings)
-        return StructuredModel(ModelClient(factory.create(), factory.profile), factory.profile)
+        return TripAgentFactory(settings)
     except ValueError as error:  # MODEL is not allowed, or its key is missing
         sys.exit(f"Error: {error}")
 
@@ -298,28 +205,20 @@ async def use_trip(agent: TripAgent, options: Options, storage: Storage, ask: As
 
 async def run(settings: Settings, options: Options, storage: Storage, ask: Ask) -> None:
     """Use the model in MODEL."""
-    if settings.model == "fake":
+    is_sample = settings.model == "fake"
+    if is_sample:
         print(
-            "MODEL=fake: prepared answers and invented weather. It only knows Goa, and with every "
-            "change day 2 starts later.\n"
+            "MODEL=fake: prepared answers and invented weather. It only knows Goa, and a change "
+            "always starts day 2 later.\n"
         )
-        await use_trip(create_sample_agent(settings, storage), options, storage, ask)
-        return
-
-    model = create_model(settings)
-    cache = CacheFactory(settings).create()
+    agent_factory = create_agent_factory(settings)
     try:
-        async with httpx.AsyncClient(
-            timeout=HTTP_TIMEOUT_SECONDS, headers={"User-Agent": "WanderGenie-AI"}
-        ) as client:
-            places = GeoapifyPlaceSource(
-                client, cache, PlaceMapper(), PlaceRanker(), settings.geoapify_api_key
-            )
-            weather = OpenMeteoWeatherSource(client, cache)
-            await use_trip(create_agent(model, places, weather, storage), options, storage, ask)
+        agent = agent_factory.create(storage.checkpointer, storage.store)
+        await use_trip(agent, options, storage, ask)
     finally:
-        await cache.close()
-    print(WEATHER_CREDITS)
+        await agent_factory.close()
+    if not is_sample:
+        print(WEATHER_CREDITS)
 
 
 async def start(settings: Settings, options: Options) -> None:

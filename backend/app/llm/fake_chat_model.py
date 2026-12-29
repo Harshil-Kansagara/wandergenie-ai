@@ -8,6 +8,16 @@ from langchain_core.runnables import Runnable, RunnableLambda
 from pydantic import Field, InstanceOf
 
 
+def bind_answer_type(model: BaseChatModel, schema: dict[str, Any]) -> Runnable:
+    """Tell a fake model which type is asked for.
+
+    Returns the same fields as a real model with include_raw=True.
+    """
+    return model.bind(answer_type=schema["title"]) | RunnableLambda(
+        lambda raw: {"raw": raw, "parsed": None, "parsing_error": None}
+    )
+
+
 class FakeChatModel(BaseChatModel):
     """Gives prepared answers. It needs no key and no network.
 
@@ -25,10 +35,7 @@ class FakeChatModel(BaseChatModel):
         return "fake"
 
     def with_structured_output(self, schema: dict[str, Any], **_: Any) -> Runnable:
-        """Return the same fields as a real model with include_raw=True."""
-        return self.bind(answer_type=schema["title"]) | RunnableLambda(
-            lambda raw: {"raw": raw, "parsed": None, "parsing_error": None}
-        )
+        return bind_answer_type(self, schema)
 
     def _generate(
         self, messages: Sequence[BaseMessage], *_: Any, answer_type: str, **__: Any

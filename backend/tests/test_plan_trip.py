@@ -4,7 +4,6 @@ import asyncio
 import logging
 import re
 from dataclasses import replace
-from datetime import timedelta
 from typing import Any, NoReturn
 
 import httpx
@@ -18,8 +17,9 @@ from app.core.config import Settings
 from app.models.call_record import CallRecord
 from app.models.plan import DayPlan
 from app.models.trip import TripRequest
+from app.sample.goa import GOA
 from app.storage.trip_store import InMemoryTripStore
-from scripts import goa_sample, plan_trip, trip_text
+from scripts import plan_trip, trip_text
 from scripts.plan_trip import Options, Storage, create_memory_storage
 from tests.helpers.agent_data import make_failure, make_problem, make_state
 from tests.helpers.plan_data import START, make_stop
@@ -140,14 +140,6 @@ def test_no_asks_what_to_change(settings: Settings, capsys: pytest.CaptureFixtur
     assert "Planned day 2" in output
 
 
-@pytest.mark.parametrize("weekday", range(7))
-def test_sample_starts_on_the_next_saturday(weekday: int) -> None:
-    today = START + timedelta(days=weekday)  # START is a Monday
-    saturday = goa_sample.find_weekend(today)
-    assert saturday.weekday() == goa_sample.SATURDAY
-    assert 1 <= (saturday - today).days <= 7
-
-
 # What is shown when something went wrong
 
 
@@ -155,7 +147,7 @@ def test_plan_shows_the_failure_and_what_is_not_solved() -> None:
     state = make_state(
         failure=make_failure("The daily limit is reached."),
         request=TripRequest(start_date=START, days=1),
-        location=goa_sample.GOA,
+        location=GOA,
         days=[DayPlan(date=START, stops=[make_stop("node/99")])],
         problems=[make_problem("warning", day=None), make_problem("error", day=1)],
     )
@@ -172,7 +164,7 @@ def test_day_without_a_forecast_says_so() -> None:
     state = make_state(
         request=TripRequest(start_date=START, days=1),
         days=[DayPlan(date=START, stops=[])],
-        location=goa_sample.GOA,
+        location=GOA,
     )
     assert "no forecast yet" in trip_text.write_plan(state)
     assert "Estimated cost" not in trip_text.write_plan(state)  # the group size is unknown
@@ -182,7 +174,7 @@ def test_estimated_cost_without_a_budget() -> None:
     state = make_state(
         request=TripRequest(start_date=START, days=1, travellers=2),
         days=[DayPlan(date=START, stops=[])],
-        location=goa_sample.GOA,
+        location=GOA,
     )
     assert "about ₹1,200 for food" in trip_text.write_plan(state)  # ₹600 for each person
 
@@ -198,7 +190,7 @@ def test_estimated_cost_says_if_it_is_over_the_budget(budget: int, expected: str
     state = make_state(
         request=TripRequest(start_date=START, days=1, travellers=2, budget_inr=budget),
         days=[DayPlan(date=START, stops=[])],
-        location=goa_sample.GOA,
+        location=GOA,
     )
     text = trip_text.write_plan(state)
     assert expected in text

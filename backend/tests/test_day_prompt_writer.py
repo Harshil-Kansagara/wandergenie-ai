@@ -117,6 +117,11 @@ def test_draft_and_repair_ask_for_a_real_reason_for_every_stop() -> None:
         assert 'write only "meal"' not in instructions
 
 
+def test_model_is_told_that_the_hotel_is_unknown() -> None:
+    for instructions in (draft([FORT])[0], write_repair(problem())[0], write_edit(cheaper=True)[0]):
+        assert "never mention a hotel" in instructions
+
+
 def test_draft_and_repair_ask_for_a_short_route_and_simple_times() -> None:
     for instructions in (draft([FORT])[0], write_repair(problem())[0]):
         assert "does not go back and forth" in instructions

@@ -21,10 +21,14 @@ places".
 A date without a year is the next one to come. Do not change a date in the past.
 - days: 1 to 14. A weekend is 2. Use null for more than 14.
 - budget_inr: rupees for the whole group. Use null for another currency.
-- diet: an empty list only if the user says there are no restrictions.
-- other_diet: every food need that is not a choice in diet, each as its own item, such as "Jain" \
-or "nut allergy".
-- interests: short words, such as "beaches"."""
+- interests: short words, such as "beaches".
+For the food needs, read only the last message of the user. We already know these from earlier \
+messages. Diet: {diet}. Other food needs: {other_diet}.
+- add_diet and add_other_diet: only the new food needs. add_other_diet is for every need that is \
+not a choice in add_diet, each as its own item, such as "Jain" or "nut allergy".
+- remove_diet and remove_other_diet: only the needs that they say no longer apply. \
+remove_other_diet has the numbers of other food needs. A new need does not remove an old one.
+- no_restrictions: true only if they say that they eat everything or have no food needs."""
 
 DRAFT = """\
 You plan one day of a trip. Answer with the stops of this day only.
@@ -76,6 +80,7 @@ Diet: {diet}. Other food needs: {other_diet}.
 - kind: "days" to change what happens on some days, "budget", "diet" for any food need, \
 "start_date", "length" for more or fewer days, "destination" for another place, "several" for \
 more than one of these, or "none" if it is not a change to this trip.
+To remove, skip or drop a day is "length", never "days": put its number in days.
 - days: the numbers of the days the user names, to change or to remove. An empty list if they \
 name none.
 - wish: what the user wants on those days, in a few words.

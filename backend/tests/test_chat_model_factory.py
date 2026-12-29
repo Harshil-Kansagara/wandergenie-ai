@@ -6,7 +6,7 @@ from app.llm.answer_schema import parse_answer
 from app.llm.chat_model_factory import FAKE_ANSWERS, ChatModelFactory
 from app.llm.fake_chat_model import FakeChatModel
 from app.llm.model_profile import PROFILES, find_profile
-from app.models.trip import TripRequest
+from app.models.trip_reading import TripReading
 
 KEY = SecretStr("not-a-real-key")
 
@@ -20,7 +20,7 @@ def test_fake_is_the_default_and_needs_no_key(settings: Settings) -> None:
 
 
 def test_fake_answer_is_valid() -> None:
-    assert parse_answer(FAKE_ANSWERS["TripRequest"][0], TripRequest).destination == "Goa"
+    assert parse_answer(FAKE_ANSWERS["TripReading"][0], TripReading).destination == "Goa"
 
 
 def test_model_is_split_at_the_first_colon() -> None:

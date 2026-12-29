@@ -15,10 +15,13 @@ class TripQuestions:
         self._today = today
         self._estimator = estimator
 
-    def find_missing(self, request: TripRequest, already_asked: bool) -> str | None:
+    def find_missing(
+        self, request: TripRequest, already_asked: bool, must_name_need: bool = False
+    ) -> str | None:
         """Return one question about everything that is missing, or None if nothing is.
 
         already_asked: True after the first question. Optional details are asked for only once.
+        must_name_need: a food need is gone, but the user did not say which one.
         """
         required = self._required(request, already_asked)
         optional = [] if already_asked else self._optional(request)
@@ -28,6 +31,11 @@ class TripQuestions:
             parts.append(self._list("To plan your trip, please tell me:", required))
         if optional:
             parts.append(self._list("Optional, but it makes the plan better:", optional))
+        if must_name_need:
+            parts.append(
+                f"We know these food needs: {write_needs(request)}. "
+                "Which of them no longer applies?"
+            )
         return "\n\n".join(parts) or None
 
     def can_skip(self, request: TripRequest) -> bool:

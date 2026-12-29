@@ -10,7 +10,7 @@ from datetime import date
 import httpx
 from langchain_core.messages import HumanMessage
 
-from app.agent.request_reader import RequestReader
+from app.agent.request_reader import RequestReader, merge_reading
 from app.agent.trip_questions import TripQuestions
 from app.checks.cost_estimator import CostEstimator
 from app.checks.country_costs import COSTS
@@ -42,7 +42,9 @@ async def try_model(words: str) -> None:
             result = await reader.read([HumanMessage(words)], TripRequest())
             print(f"\n{words}\n{result.value.model_dump_json(indent=2)}")
             questions = TripQuestions(date.today, CostEstimator(COSTS))
-            question = questions.find_missing(result.value, already_asked=False)
+            question = questions.find_missing(
+                merge_reading(TripRequest(), result.value), already_asked=False
+            )
             print(f"\nWe would ask:\n{question or 'nothing'}")
             record = result.record
         except ModelCallError as error:

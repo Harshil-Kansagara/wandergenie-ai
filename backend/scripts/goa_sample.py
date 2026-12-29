@@ -147,7 +147,7 @@ def make_answers(today: date) -> dict[str, list[str]]:
         "start_date": find_weekend(today).isoformat(),
         "days": 2,
         "travellers": 2,
-        "diet": ["vegetarian"],
+        "add_diet": ["vegetarian"],
         "interests": ["history", "beaches"],
     }
     morning = [
@@ -163,7 +163,7 @@ def make_answers(today: date) -> dict[str, list[str]]:
         (CAJI_SQUARE, "19:00", "20:00", "A meal that fits the group's vegetarian diet."),
     ]
     return {
-        "TripRequest": [json.dumps(request), json.dumps(request | {"budget_inr": 15_000})],
+        "TripReading": [json.dumps(request), json.dumps(request | {"budget_inr": 15_000})],
         "DayDraft": [
             _write_day(
                 *morning,

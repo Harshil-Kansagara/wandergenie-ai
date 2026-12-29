@@ -89,8 +89,16 @@ class EditRules:
         if problem := self._find_missing_day(edit.days, len(days)):
             return problem
         if not (edit.wish or edit.cheaper or edit.avoid_stops or edit.more_of):
-            return "What should be different on that day?"
+            return self._ask_change_or_remove(edit.days)
         return None
+
+    def _ask_change_or_remove(self, numbers: list[int]) -> str:
+        """The user named a day, but not what to do with it."""
+        if len(numbers) == 1:
+            return f"Do you want to change day {numbers[0]} or remove it?"
+        *first, last = numbers
+        days = f"{', '.join(map(str, first))} and {last}"
+        return f"Do you want to change days {days} or remove them?"
 
     def _find_missing_day(self, numbers: list[int], count: int) -> str | None:
         missing = [str(number) for number in numbers if not 1 <= number <= count]

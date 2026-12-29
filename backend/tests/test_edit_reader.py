@@ -57,6 +57,12 @@ def test_model_sees_the_trip_as_it_is_now() -> None:
         assert text in instructions
 
 
+def test_removing_a_day_is_a_new_length() -> None:
+    """The model once read "remove day 1" as a change on day 1."""
+    _, [instructions, _] = read(edit("none"))
+    assert 'To remove, skip or drop a day is "length", never "days"' in instructions
+
+
 def test_unknown_details_are_not_shown_as_a_value() -> None:
     _, [instructions, _] = read(edit("none"))
     assert "The budget is not stated" in instructions

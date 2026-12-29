@@ -2,14 +2,13 @@ from datetime import date
 
 from pydantic import BaseModel, Field
 
-from app.enums.diet import Diet
 from app.enums.edit_kind import EditKind
+from app.models.food_change import FoodChange
 from app.models.plan_version import PlanVersion
 
 
-# The docstring is sent to the model as part of the JSON schema.
-class EditRequest(BaseModel):
-    """The change the user asks for. Use null for everything they did not say."""
+class PlanChange(BaseModel):
+    """Everything in a change except the food needs."""
 
     kind: EditKind
     # The days to change, or to remove when the trip gets shorter.
@@ -22,17 +21,16 @@ class EditRequest(BaseModel):
     more_of: list[str] = Field(default_factory=list)
 
     budget_inr: int | None = None
-    # Only what changes. Code keeps all other needs of the trip.
-    add_diet: set[Diet] = Field(default_factory=set)
-    remove_diet: set[Diet] = Field(default_factory=set)
-    add_other_diet: list[str] = Field(default_factory=list)
-    # The numbers of the needs in the prompt.
-    remove_other_diet: list[int] = Field(default_factory=list)
-
     start_date: date | None = None
     total_days: int | None = None
     # A number of days. Code calculates the new date or length, because the model can be wrong.
     change_by: int | None = Field(default=None, ge=-366, le=366)
+
+
+# The docstring is sent to the model as part of the JSON schema. The fields of the last base come
+# first, so the model decides the kind before anything else.
+class EditRequest(FoodChange, PlanChange):
+    """The change the user asks for. Use null for everything they did not say."""
 
 
 class Edit(BaseModel):

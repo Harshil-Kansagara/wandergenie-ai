@@ -141,7 +141,7 @@ def test_failed_search_for_the_new_diet_is_explained() -> None:
 def test_no_new_search_without_a_new_diet(values: dict[str, Any], left: list[str]) -> None:
     """The map does not know other food needs, and fewer needs do not make a restaurant worse."""
     world = TripWorld(
-        understand=[understood(diet=["vegan"], other_diet=["Jain"])],
+        understand=[understood(add_diet=["vegan"], add_other_diet=["Jain"])],
         edits=[edit("diet", **values)],
     )
     _, after, _ = run(world)
@@ -152,7 +152,7 @@ def test_no_new_search_without_a_new_diet(values: dict[str, Any], left: list[str
 def test_allergy_stays_when_the_model_only_returns_the_new_need() -> None:
     """The user had a nut allergy, and says: "we are Jain too"."""
     world = TripWorld(
-        understand=[understood(other_diet=["nut allergy"])],
+        understand=[understood(add_other_diet=["nut allergy"])],
         edits=[edit("diet", add_other_diet=["Jain"])],
     )
     _, after, _ = run(world)
@@ -164,7 +164,7 @@ def test_allergy_stays_when_the_model_only_returns_the_new_need() -> None:
 
 def test_removed_need_is_named() -> None:
     world = TripWorld(
-        understand=[understood(diet=["vegan"], other_diet=["nut allergy", "Jain"])],
+        understand=[understood(add_diet=["vegan"], add_other_diet=["nut allergy", "Jain"])],
         edits=[edit("diet", remove_diet=["vegan"], remove_other_diet=[2])],
     )
     _, after, _ = run(world)

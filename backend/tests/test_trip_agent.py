@@ -191,7 +191,7 @@ def test_wrong_kind_of_reply_changes_nothing(
         reply(agent, trip_id, wrong)
     assert read(agent, trip_id) == before
     assert reply(agent, trip_id, right) != []
-    assert call_types(read(agent, trip_id).state)[0] == "TripRequest"
+    assert call_types(read(agent, trip_id).state)[0] == "TripReading"
 
 
 # Continuing a trip that stopped halfway
@@ -213,7 +213,7 @@ def test_trip_that_failed_on_day_2_continues_with_day_2() -> None:
     trip = read(agent, trip_id)
     assert planned(trip.state) == [stop_ids(1), stop_ids(2), stop_ids(3)]
     assert (trip.state["failure"], trip.is_unfinished) == (None, False)
-    assert call_types(trip.state) == ["TripRequest", *["DayDraft"] * 4]  # with the failed one
+    assert call_types(trip.state) == ["TripReading", *["DayDraft"] * 4]  # with the failed one
     assert world.places.searched == ["Goa"]
 
 

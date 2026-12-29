@@ -8,6 +8,7 @@ from app.llm.answer_schema import make_strict_schema, parse_answer
 from app.models.edit import EditRequest
 from app.models.plan import DayEdit, DayPlan, Stop
 from app.models.trip import TripRequest
+from app.models.trip_reading import TripReading
 
 NULL = {"type": "null"}
 
@@ -21,7 +22,9 @@ def find_parts(schema: Any) -> list[dict[str, Any]]:
     return [schema, *(part for value in schema.values() for part in find_parts(value))]
 
 
-@pytest.mark.parametrize("answer_type", [TripRequest, DayPlan, Stop, EditRequest, DayEdit])
+@pytest.mark.parametrize(
+    "answer_type", [TripRequest, TripReading, DayPlan, Stop, EditRequest, DayEdit]
+)
 def test_every_object_follows_the_rules_of_strict_mode(answer_type: type[BaseModel]) -> None:
     parts = find_parts(make_strict_schema(answer_type))
     objects = [part for part in parts if part.get("type") == "object"]

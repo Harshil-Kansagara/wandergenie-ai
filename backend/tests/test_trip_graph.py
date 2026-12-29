@@ -69,7 +69,7 @@ def test_complete_request_goes_straight_to_the_confirmation() -> None:
         text="Goa, India, 2 days from Monday 4 January 2027. Food needs: none. Is this right?",
     )
     assert (state["location"], state["request"].days) == (GOA, 2)
-    assert call_types(state) == ["TripRequest"]
+    assert call_types(state) == ["TripReading"]
 
 
 def test_missing_details_are_asked_for() -> None:
@@ -84,7 +84,7 @@ def test_missing_details_are_asked_for() -> None:
     assert trip.question.kind == "place"
     words = [(type(message), message.text) for message in state["conversation"]]
     assert words == [(HumanMessage, "Goa"), (AIMessage, asked), (HumanMessage, "2 days")]
-    assert call_types(state) == ["TripRequest", "TripRequest"]
+    assert call_types(state) == ["TripReading", "TripReading"]
 
 
 def test_optional_details_are_asked_for_only_once() -> None:
@@ -100,7 +100,7 @@ def test_optional_question_can_be_skipped_without_a_model_call() -> None:
     trip.start()
     state = trip.reply(SKIP)
     assert trip.question.kind == "place"
-    assert call_types(state) == ["TripRequest"]
+    assert call_types(state) == ["TripReading"]
 
 
 def test_required_question_cannot_be_skipped() -> None:
@@ -110,7 +110,7 @@ def test_required_question_cannot_be_skipped() -> None:
     assert trip.question.kind == "details"
     assert "how many days" in trip.question.text
     assert "budget" not in trip.question.text
-    assert call_types(state) == ["TripRequest"]
+    assert call_types(state) == ["TripReading"]
 
 
 def test_failure_to_understand_ends_the_trip() -> None:
@@ -118,7 +118,7 @@ def test_failure_to_understand_ends_the_trip() -> None:
     state = trip.start()
     assert trip.question is None
     assert "cannot be used" in state["failure"].message
-    assert call_types(state) == ["TripRequest"]  # a failed call is paid for too
+    assert call_types(state) == ["TripReading"]  # a failed call is paid for too
 
 
 # The confirmation
@@ -200,7 +200,7 @@ def test_anything_can_be_corrected_at_the_confirmation(found: bool) -> None:
         (AIMessage, asked),
         (HumanMessage, "Jaipur, 3 days from Wednesday"),
     ]
-    assert call_types(state) == ["TripRequest", "TripRequest"]
+    assert call_types(state) == ["TripReading", "TripReading"]
 
 
 def test_correction_can_lead_to_a_question_about_the_details() -> None:
@@ -237,11 +237,40 @@ def test_skipping_does_not_confirm_the_place() -> None:
     assert trip.question == question
 
 
+def test_correction_keeps_a_food_need_that_the_model_does_not_repeat() -> None:
+    """The user has a nut allergy, and says at the confirmation: "we are Jain too"."""
+    trip = Trip(
+        understand=[understood(add_other_diet=["nut allergy"]), understood(add_other_diet=["Jain"])]
+    )
+    trip.start()
+    state = trip.reply(DetailsReply(text="we are Jain too"))
+    assert state["request"].other_diet == ["nut allergy", "Jain"]
+    assert "Food needs: nut allergy, Jain." in trip.question.text
+
+
+def test_no_restrictions_does_not_remove_known_needs() -> None:
+    answers = [
+        understood(add_diet=["vegan"], add_other_diet=["nut allergy"]),
+        understood(),
+        understood(remove_diet=["vegan"]),
+    ]
+    trip = Trip(understand=answers)
+    trip.start()
+    state = trip.reply(DetailsReply(text="we eat everything"))
+    assert trip.question == Question(
+        kind="details",
+        text="We know these food needs: vegan, nut allergy. Which of them no longer applies?",
+    )
+    assert (state["request"].diet, state["request"].other_diet) == ({Diet.VEGAN}, ["nut allergy"])
+    trip.reply(DetailsReply(text="we are not vegan"))
+    assert "Food needs: nut allergy. Is this right?" in trip.question.text
+
+
 # Travel data
 
 
 def test_diet_is_used_to_find_places() -> None:
-    trip = Trip(understand=[understood(diet=["vegan"])])
+    trip = Trip(understand=[understood(add_diet=["vegan"])])
     trip.plan()
     assert trip.places.diets == [{Diet.VEGAN}]
 
@@ -264,7 +293,7 @@ def test_failed_place_search_ends_the_trip() -> None:
     assert state["failure"] == TripFailure(
         message="The place search failed.", step="get_travel_data"
     )
-    assert call_types(state) == ["TripRequest"]
+    assert call_types(state) == ["TripReading"]
 
 
 def test_missing_weather_does_not_stop_the_plan() -> None:
@@ -286,7 +315,7 @@ def test_forecast_has_no_gaps() -> None:
 def test_good_plan_needs_no_repair() -> None:
     state = Trip().plan()
     assert [day.date.day for day in state["days"]] == [4, 5]
-    assert call_types(state) == ["TripRequest", "DayDraft", "DayDraft"]
+    assert call_types(state) == ["TripReading", "DayDraft", "DayDraft"]
     assert (state["problems"], state["first_errors"], state["repairs"]) == ([], [], 0)
 
 
@@ -301,7 +330,7 @@ def test_failure_halfway_keeps_the_finished_days() -> None:
     assert planned(state) == [stop_ids(1, errors=1)]
     assert "cannot be used" in state["failure"].message
     assert [problem.check for problem in state["problems"]] == ["known_places"]
-    assert call_types(state) == ["TripRequest", "DayDraft", "DayDraft"]  # and no repair
+    assert call_types(state) == ["TripReading", "DayDraft", "DayDraft"]  # and no repair
 
 
 def test_failure_on_the_first_day_ends_without_a_check() -> None:

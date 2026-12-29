@@ -5,6 +5,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 
 from app.agent.calendar_text import write_calendar
 from app.agent.clean_text import clean_text
+from app.agent.food_needs import write_for_model
 from app.agent.prompts import READ_EDIT, write_date
 from app.agent.stop_numbers import number_stops
 from app.llm.model_result import ModelResult
@@ -38,16 +39,13 @@ class EditReader:
         return await self._model.ask(messages, EditRequest)
 
     def _write_instructions(self, request: TripRequest) -> str:
-        needs = [diet.replace("_", " ") for diet in sorted(request.diet or ())]
-        others = [f"{n} {clean_text(need)}" for n, need in enumerate(request.other_diet, start=1)]
         budget = "not stated" if request.budget_inr is None else f"{request.budget_inr} rupees"
         return READ_EDIT.format(
             **write_calendar(self._today()),
+            **write_for_model(request),
             days=request.days,
             start=write_date(request.date_of(1)),
             budget=budget,
-            diet=", ".join(needs) or "none",
-            other_diet=", ".join(others) or "none",
         )
 
     def _write_plan(self, days: list[DayPlan], places: dict[str, Place]) -> str:

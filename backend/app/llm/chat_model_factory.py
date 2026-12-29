@@ -11,9 +11,9 @@ from app.llm.model_profile import MAX_OUTPUT_TOKENS, OLLAMA_CONTEXT_TOKENS, find
 
 # What MODEL=fake answers, for each type.
 FAKE_ANSWERS = {
-    "TripRequest": [
+    "TripReading": [
         '{"destination": "Goa", "start_date": null, "days": 3, "travellers": 2,'
-        ' "budget_inr": null, "diet": ["vegetarian"], "interests": null, "pace": null}'
+        ' "budget_inr": null, "add_diet": ["vegetarian"], "interests": null, "pace": null}'
     ]
 }
 

@@ -15,7 +15,7 @@ from app.agent.edit_steps import EditSteps
 from app.agent.failure_text import make_failure
 from app.agent.plan_repairer import PlanRepairer
 from app.agent.plan_versions import make_context, read_version
-from app.agent.request_reader import RequestReader
+from app.agent.request_reader import RequestReader, merge_reading, must_name_need
 from app.agent.routing import (
     MAX_DAY_REPAIRS,
     route_after_check,
@@ -210,9 +210,12 @@ class TripGraph:
                 "calls": [error.record],
             }
 
-        question = self._questions.find_missing(result.value, already_asked)
+        request = merge_reading(state["request"], result.value)
+        question = self._questions.find_missing(
+            request, already_asked, must_name_need(state["request"], result.value)
+        )
 
-        return {"request": result.value, "question": question, "calls": [result.record]}
+        return {"request": request, "question": question, "calls": [result.record]}
 
     async def _ask(
         self, state: TripState

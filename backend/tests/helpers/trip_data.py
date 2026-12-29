@@ -35,7 +35,7 @@ from app.models.daily_weather import DailyWeather
 from app.models.edit import EditRequest
 from app.models.location import Location
 from app.models.place import Place
-from app.models.trip import TripRequest
+from app.models.trip_reading import TripReading
 from app.travel.errors import TravelDataError
 from app.travel.place_source import InMemoryPlaceSource
 from app.travel.weather_source import InMemoryWeatherSource
@@ -61,16 +61,19 @@ SKIP = DetailsReply(text=None)
 
 
 def understood(**changes: Any) -> str:
-    """What the model reads in the user's words. Everything is stated, unless changed to None."""
+    """What the model reads in the user's words. Everything is stated, unless changed to None.
+
+    The group has no food needs, unless they are added or removed.
+    """
     request = {
         "destination": "Goa",
         "start_date": START.isoformat(),
         "days": 2,
         "travellers": 2,
         "budget_inr": 90_000,
-        "diet": [],
+        "no_restrictions": not any("diet" in name for name in changes),
     }
-    return json.dumps(dict.fromkeys(TripRequest.model_fields) | request | changes)
+    return json.dumps(dict.fromkeys(TripReading.model_fields) | request | changes)
 
 
 def edit(kind: str, **changes: Any) -> str:
@@ -154,7 +157,7 @@ class TripWorld:
         """rain: in mm for each day, from START."""
         self.model = FakeChatModel(
             answers={
-                "TripRequest": understand or [understood()],
+                "TripReading": understand or [understood()],
                 "DayDraft": drafts or [day(1), day(2)],
                 "DayRepair": repairs or [BROKEN],
                 "EditRequest": edits or [BROKEN],

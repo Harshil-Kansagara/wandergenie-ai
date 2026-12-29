@@ -122,7 +122,7 @@ def test_repair_says_if_the_new_day_was_kept(
 def test_logs_contain_nothing_the_user_or_the_model_wrote(logs: pytest.LogCaptureFixture) -> None:
     plan(
         TripWorld(
-            understand=[understood(other_diet=["Jain"], interests=["old forts"])],
+            understand=[understood(add_other_diet=["Jain"], interests=["old forts"])],
             drafts=[day(1, errors=1), day(2)],
             repairs=[day(1)],
         )

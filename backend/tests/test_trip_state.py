@@ -30,7 +30,7 @@ def test_forecast_is_a_list() -> None:
     ("field", "old", "new"),
     [
         ("conversation", [HumanMessage("3 days in Goa")], [AIMessage("When do you leave?")]),
-        ("calls", make_calls("TripRequest", 1), make_calls("DayDraft", 1)),
+        ("calls", make_calls("TripReading", 1), make_calls("DayDraft", 1)),
     ],
 )
 def test_new_items_are_added(field: str, old: list[Any], new: list[Any]) -> None:

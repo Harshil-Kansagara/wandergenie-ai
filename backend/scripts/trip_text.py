@@ -1,6 +1,5 @@
 """What the terminal shows about a trip."""
 
-import math
 from datetime import UTC, datetime
 
 from app.agent.failure_text import write_failure
@@ -9,9 +8,9 @@ from app.agent.state import TripState
 from app.agent.trip_agent import TripStep
 from app.checks.cost_estimator import CostEstimator
 from app.checks.country_costs import COSTS
-from app.checks.plan_context import PlanContext
 from app.models.daily_weather import DailyWeather
 from app.models.plan import Problem
+from app.services.trip_view_maker import TripViewMaker
 
 
 def write_problem(problem: Problem) -> str:
@@ -20,45 +19,15 @@ def write_problem(problem: Problem) -> str:
 
 def write_step(step: TripStep) -> str | None:
     """Say what one step did, or return None if the user does not need to know."""
-    changes = step.changes
-    if changes.get("failure"):
-        return None  # shown with the plan
-    match step.node:
-        case "understand":
-            return "Read your request"
-        case "find_location" if changes["location"]:
-            return f"Found {changes['location'].full_name}"
-        case "get_travel_data" if "places" in changes:
-            return (
-                f"Found {len(changes['places'])} places, "
-                f"and the weather for {len(changes['forecast'])} days"
-            )
-        case "draft_day":
-            return f"Planned day {len(changes['days'])}"
-        case "check":
-            return write_check(changes["problems"])
-        case "repair":
-            return "Repaired the plan" if changes["last_repair_helped"] else "No better plan found"
-        case "read_edit" if changes["edit"]:
-            return "Read your change"
-        case "plan_edit_day" if changes["edit"].last_problem:
-            return "The new day was not good enough, so we try once more"
-        case "plan_edit_day":
-            return "Planned a day"
-        case "check_edit":
-            return write_check(changes["edit"].plan.problems)
-        case "repair_edit":
-            return "Tried to repair a day"
-        case "finish_edit" if "days" in changes:
-            return "Changed your plan"
-    return None
+    view = make_views().make_step(step)
+    if view is None:
+        return None
+    errors = [f"Day {p.day}: {p.text}" if p.day else p.text for p in view.problems]
+    return "\n    ".join([view.text, *errors])
 
 
-def write_check(problems: list[Problem]) -> str:
-    errors = [problem for problem in problems if problem.severity == "error"]
-    noun = "error" if len(errors) == 1 else "errors"
-    lines = [f"Checked the plan: {len(errors) or 'no'} {noun}", *map(write_problem, errors)]
-    return "\n    ".join(lines)
+def make_views() -> TripViewMaker:
+    return TripViewMaker(CostEstimator(COSTS))
 
 
 def write_weather(weather: DailyWeather | None) -> str:
@@ -68,27 +37,6 @@ def write_weather(weather: DailyWeather | None) -> str:
         f"{weather.min_celsius:.0f} to {weather.max_celsius:.0f} °C, "
         f"{weather.rain_mm:.0f} mm of rain"
     )
-
-
-def write_trip_cost(state: TripState) -> str | None:
-    """Return the estimate, or None if there is no plan or a price or the group size is unknown."""
-    request, location = state["request"], state["location"]
-    if not state["days"] or location is None:
-        return None
-    context = PlanContext(request, location, state["days"], state["places"], weather={})
-    total = CostEstimator(COSTS).total(context)
-    if total is None:
-        return None
-    total, budget = math.ceil(total), request.budget_inr
-    is_over = budget is not None and total > budget
-    share = f" of your ₹{budget:,}" if budget and not is_over else ""
-    text = (
-        f"Estimated cost: about ₹{total:,}{share} for food, entry fees and local travel, "
-        "without flights and hotels."
-    )
-    if is_over:
-        text += f" That is ₹{total - budget:,} over your budget of ₹{budget:,}."
-    return text
 
 
 def write_stop(state: TripState, is_saved: bool) -> str | None:
@@ -120,8 +68,8 @@ def write_plan(state: TripState) -> str:
         if found:
             lines.append(f"\n{title}:\n" + "\n".join(f"- {text}" for text in found))
 
-    if cost := write_trip_cost(state):
-        lines.append(f"\n{cost}")
+    if cost := make_views().make_cost(state):
+        lines.append(f"\n{cost.text}")
     return "\n".join(lines)
 
 
